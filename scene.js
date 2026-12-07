@@ -54,7 +54,6 @@ const SPR = {
   fly: ['z.k.z', '.zkz.', '..k..'],
   crown: ['y.y.y', 'yyyyy', 'yryry', 'yyyyy'],
   acorn: ['..P..', '.PPP.', 'ppppp', '.ppp.', '..p..'],
-  chest: ['..kkkkkkkk..', '.khhhhhhhhk.', 'khhhhhhhhhhk', 'kyyyyyyyyyyk', 'khhhhyyhhhhk', 'khhhhkkhhhhk', 'khhhhhhhhhhk', 'kyyyyyyyyyyk', 'kHHHHHHHHHHk', 'kkkkkkkkkkkk'],
 };
 
 function bakeSprite(rows, recolor, pal = PAL) {

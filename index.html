@@ -60,6 +60,7 @@
 
     <section id="locker" class="card" hidden>
       <div class="row"><h2>Locker</h2><p class="coins" id="locker-count"></p></div>
+      <button class="btn ghost" id="sell-spares" type="button" hidden>Sell spares</button>
       <p class="hints">Tap a costume to wear it. Give a great answer in costume and watch closely...</p>
       <div class="locker" id="locker-grid"></div>
     </section>
@@ -80,9 +81,10 @@
       </div>
       <div id="party-in" hidden>
         <ul class="members" id="party-members"></ul>
-        <label class="field" id="party-pick-wrap">Prompts <select id="party-pick"></select></label>
+        <div class="duo"><label class="field">Prompts <select id="party-pick"></select></label><label class="field">Speed <select id="party-speed"></select></label></div>
         <button class="btn primary" id="party-start" type="button">Start the party dig</button>
-        <p class="hints" id="party-wait">Waiting for the host to start...</p>
+        <p class="hints" id="party-wait">Waiting for the leader to start...</p>
+        <button class="btn ghost" id="party-lock" type="button">Lock the party</button>
         <button class="btn ghost" id="party-leave" type="button">Leave party</button>
       </div>
       <p class="hints" id="party-status"></p>
@@ -140,8 +142,7 @@
 
   <div id="opening" class="opening" hidden>
     <div class="open-card card">
-      <canvas id="open-box" width="12" height="10"></canvas>
-      <canvas id="open-prize" hidden></canvas>
+      <canvas id="open-stage" width="88" height="104" title="Tap to open"></canvas>
       <p class="label"><span id="open-rarity"></span></p>
       <h2 id="open-name"></h2>
       <p id="open-note" class="hints"></p>

@@ -180,7 +180,13 @@ async function judge(q, typed) {
   }
   if (ref.found === false) return { valid: false, answer, why: 'not a real word' }; // made up: no AI needed
   if (ref.found && !word && closeEnough(typed, ref.title)) answer = ref.title.toLowerCase();
-  if (!wordRule(q, answer)) return { valid: false, answer, why: "that doesn't match the rule" };
+  if (!wordRule(q, answer)) {
+    const m = q.match(/(start|end|rhyme)s with (\w+)/i);
+    return { valid: false, answer, why: m ? `${answer} doesn't ${m[1].toLowerCase()} with ${m[2].toUpperCase()}` : "that doesn't match the rule" };
+  }
+  // "candy" for "Name a candy" is the category, not an answer
+  const head = headNoun(q), bare = w => norm(w).replace(/e?s$/, '');
+  if (!word && head && bare(answer) === bare(head)) return { valid: false, answer, why: `that's just the category. Name a kind of ${head}` };
   if (isAdult(`${typed} ${answer}`, ref.desc)) return { valid: false, answer, why: 'keep it family friendly' };
   const rated = await rate;
   const said = String(rated.what || '').split(/[;.]/)[0].trim().slice(0, 50);

@@ -13,14 +13,14 @@ A free, open-source, ad-free daily word game. Your groundhog saw its shadow, so 
 - Dig through 9 zones, from Frozen Topsoil to The Core.
 - The rank colors fill a five-step ladder after every answer. Rare answers glow, burst and shake the screen.
 - **Presets**: 7 prompts from one topic (Food & Drink, Animals, Geography, Sports & Games, Music & Movies, Science & Space, Around the House, History & Myth; 30 prompts each). A preset never repeats a prompt until you've seen all 30.
-- **Party**: make a party, share the 4-letter code, and up to 8 friends dig the same 7 prompts at the same time with a live scoreboard. Your squad waits beside you on the snow in their costumes.
+- **Party**: make a party, share the 4-letter code, and up to 8 friends dig the same 7 prompts at the same time with a live scoreboard. Your squad waits beside you on the snow in their costumes. The party leader (crown) picks the topic and speed, starts the dig, can lock the party, kick players and pass the crown.
 - **Coins, boxes and a locker**: every answer earns coins (rarer answers earn more; endless, presets and parties pay half). Spend them in the Shop:
   - **Backyard Box**: mouse, house cat, bunny, raccoon, beaver
   - **Snowy Box**: penguin, husky, polar bear, arctic fox, snowy husky, snow leopard
   - **Wild Box**: red fox, red panda, baby dragon, unicorn, and the legendary golden groundhog
 
-  Duplicates sell back for coins.
-- **Burrow Pass**: play the daily dig days in a row. Your best streak unlocks coins and pass-only costumes: hamster (day 2), frog (day 5), koala (day 10) and the royal groundhog (day 30).
+  Every box opening is a show: the chest rattles harder the rarer the prize, light leaks out, the lid blows off. Spares stack up in your Locker; sell them for part of a box's price (common 4 coins up to legendary 60).
+- **Burrow Pass**: play the daily dig days in a row. Your best streak unlocks coins (30, 60, 100, 200 and 300: enough for five Wild Boxes by day 14) and pass-only costumes: hamster (day 2), frog (day 5), koala (day 10) and the royal groundhog (day 30).
 - The groundhog wears the costume while it digs. Its buck teeth always give it away. Give a *Burrow legend* or better in costume and the disguise slips.
 - Tap the groundhog: every costume has its own move and pops its own emote (the cat wiggles for a fish, the husky shakes for a bone).
 - Everyone gets the same daily prompts. Streaks are saved in your browser. No accounts, ads or tracking.

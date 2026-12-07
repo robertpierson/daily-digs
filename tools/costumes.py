@@ -106,7 +106,7 @@ def ellf(cx, cy, rx, ry):
 # c: main, sh: shade, li: light, be: belly/muzzle, ln: outline, plus extras
 SPECIES = {
     'leopard': dict(name='Snow leopard', c='#e9e6de', sh='#bdb8ab', li='#faf9f5', be='#ffffff', ln='#4d4b55',
-                    ear='round', inner='#e9b7bd', tail='long', spot='#5b5a63', eye='#3a5a5a', nose='#e39aa6'),
+                    ear='round', inner='#e9b7bd', tail='long', spot='#3f3e48', eye='#3a5a5a', nose='#e39aa6'),
     'polar': dict(name='Polar bear', c='#f6f2e7', sh='#d8cfbb', li='#ffffff', be='#fffaf0', ln='#5f574a',
                   ear='bear', inner='#e8d6c2', tail=None, eye='#1b1612', nose='#2a2420', bigmuzzle=True),
     'arcticfox': dict(name='Arctic fox', c='#f4f7fb', sh='#c9d5e3', li='#ffffff', be='#ffffff', ln='#56607a',
@@ -254,25 +254,29 @@ def front(sp, pose=0):
     # body + belly
     s.ell(cx, o + 19.5, 8.6, 6, c, ln, sh, li)
     if sp.get('face') == 'penguin':
-        s.ell(cx, o + 20, 6.2, 5.2, be, None, '#e4e8f0')
+        s.ell(cx, o + 20.5, 5.6, 5, be, None, '#e4e8f0')
     else:
         s.ell(cx, o + 20.5, 5.2, 4.2, be, None, None if be in ('#3a2620',) else None)
-    if sp.get('spot'):  # rosettes on the body
-        for (x, y) in ((cx - 6.5, o + 18), (cx + 6, o + 19.5), (cx - 4.5, o + 22.5), (cx + 4.2, o + 23)):
-            ring(s, x, y, sp['spot'])
+    if sp.get('spot'):  # big rosettes on the body
+        for (x, y) in ((cx - 8, o + 19.5), (cx - 7, o + 22.5), (cx + 6, o + 19.5), (cx + 6.5, o + 22.5)):
+            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                if s.get(int(x) + dx, int(y) + dy) in (c, sh, li):
+                    s.px(x + dx, y + dy, sp['spot'])
     if sp.get('wings'):  # belly stripes
         for k in range(3):
             s.paint(lambda X, Y, k=k: abs(Y - (o + 18.5 + k * 2.2)) < 0.5, '#e0c878', over={be})
     # feet + arms
     feet = sp.get('feet') or sp.get('socks') or c
     for x in (cx - 4.2, cx + 4.2):
-        s.ell(x, o + 25, 2.8, 1.7, feet, ln, None)
+        s.ell(x, o + 25, 2.4 if sp.get('face') == 'penguin' else 2.8, 1.5 if sp.get('face') == 'penguin' else 1.7, feet, ln, None)
     paw = sp['socks'] if sp.get('face') == 'redpanda' else c
     def paws():
-        if sp.get('face') == 'penguin':
+        if sp.get('face') == 'penguin':  # tapered flippers: resting, raised, scooping
             for side in (-1, 1):
-                x, y = ((cx + side * 8, o + 19), (cx + side * 9.5, o + 14.5), (cx + side * 8.5, o + 21.5))[pose]
-                s.ell(x, y, 1.8, 3.2, c, ln, sh)
+                pts = (((7.4, 15), (11, 21.5), (9.6, 22.6), (6.6, 19.5)),
+                       ((7.4, 17), (11.8, 11.5), (12.4, 13), (7.6, 20)),
+                       ((7.2, 17), (10.2, 24.4), (8.6, 24.8), (6.2, 20.5)))[pose]
+                s.poly([(cx + side * dx - (side < 0), o + dy) for dx, dy in pts], c, ln, sh)
             return
         for side in (-1, 1):
             x, y = ((cx + side * 3.7, o + 18.2), (cx + side * 8.6, o + 14.6), (cx + side * 6.2, o + 22.3))[pose]
@@ -304,8 +308,9 @@ def front(sp, pose=0):
         s.poly([(cx - 4.5, o + 4), (cx - 4.5, o - 0.5), (cx - 2.2, o + 1.8), (cx, o - 1.8), (cx + 2.2, o + 1.8), (cx + 4.5, o - 0.5), (cx + 4.5, o + 4)],
                sp['crown'], ln, '#d9a93a')
         s.px(cx, o + 1.5, '#c8343c'); s.px(cx - 3, o + 2.5, '#3d8ee0'); s.px(cx + 3, o + 2.5, '#3d8ee0')
-    if f == 'penguin':
-        s.paint(ellf(cx, o + 12.2, 7.4, 5.6), be, over={c, sh, li})
+    if f == 'penguin':  # heart-shaped white face with a dark peak between the eyes
+        s.paint(lambda X, Y: ellf(cx - 3.4, o + 10.8, 3.6, 3.3)(X, Y) or ellf(cx + 3.4, o + 10.8, 3.6, 3.3)(X, Y)
+                or ellf(cx, o + 13.4, 4.4, 2.6)(X, Y), be, over={c, sh, li})
     elif f == 'redpanda':
         s.paint(ellf(cx, o + 14.6, 4.6, 3), '#ffffff', over={c, sh, li})
         for x in (cx - 4.6, cx + 4.6):
@@ -315,9 +320,11 @@ def front(sp, pose=0):
         s.paint(lambda X, Y: o + 12.5 < Y < o + 18.5 and abs(X - cx) > 3, be, over={c, sh, li})
     if sp.get('mask'):
         s.paint(lambda X, Y: abs(Y - (o + 11)) < 1.6 + abs(X - cx) * 0.12 and 3.5 < abs(X - cx) < 8.2 or abs(X - cx) < 0.6 and o + 6 < Y < o + 11, sp['mask'], over={c, sh, li})
-    if sp.get('spot'):  # small spots on the head
-        for (x, y) in ((cx - 6, o + 6.5), (cx + 6, o + 6.5), (cx, o + 4.5), (cx - 3, o + 5), (cx + 3.2, o + 5.2)):
-            s.px(x, y, sp['spot'])
+    if sp.get('spot'):  # chunky spots on the head
+        for (x, y) in ((cx - 7, o + 6), (cx + 6, o + 6), (cx - 1, o + 3.5), (cx - 4, o + 4), (cx + 3, o + 4), (cx - 8, o + 10), (cx + 7, o + 10)):
+            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                if s.get(int(x) + dx, int(y) + dy) in (c, sh, li):
+                    s.px(x + dx, y + dy, sp['spot'])
     if sp.get('ear') == 'horns' or sp.get('spikes'):
         s.px(cx, o + 2.2, sp['spikes']); s.px(cx - 1, o + 3, sp['spikes']); s.px(cx + 1, o + 3, sp['spikes'])
     if sp.get('horn'):
@@ -333,7 +340,7 @@ def front(sp, pose=0):
         s.ell(cx - 0.5 + 0.5, o + 12.6, 2.2, 2.8, sp['nose'], None)
         s.px(cx - 1, o + 11, '#5a5c66')
     elif sp.get('beak'):
-        s.poly([(cx - 3.1, o + 11.8), (cx, o + 15.2), (cx + 3.1, o + 11.8)], sp['beak'], None, '#d9822a')
+        s.poly([(cx - 2.2, o + 12), (cx, o + 14.6), (cx + 2.2, o + 12)], sp['beak'], None, '#d9822a')
     else:
         rx, ry = (4.2, 2.9) if sp.get('bigmuzzle') else (3.4, 2.4)
         if f != 'redpanda':
@@ -342,7 +349,7 @@ def front(sp, pose=0):
         if sp.get('bigmuzzle'):
             s.px(cx - 1, o + 12, sp['nose']); s.px(cx, o + 12, sp['nose'])
     # the giveaway: groundhog buck teeth
-    teeth(s, cx - 1, o + (16 if sp.get('beak') or f == 'koala' else 14 if f == 'frog' else 15), ln)
+    teeth(s, cx - 1, o + (16 if f == 'koala' else 14 if f == 'frog' else 15), ln)
     if sp.get('whisk'):
         for side in (-1, 1):
             for k in range(3):
@@ -379,6 +386,7 @@ def teeth(s, x, y, ln):
 def ring(s, x, y, col):
     for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1)):
         s.px(x + dx, y + dy, col)
+
 
 
 def side(sp, frame):

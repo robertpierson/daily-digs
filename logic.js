@@ -74,7 +74,8 @@ const typoTolerance = len => (len <= 3 ? 0 : len <= 6 ? 1 : len <= 10 ? 2 : 3);
 // The AI may only fix spelling, not swap in a different answer ("plutonium" -> "cheese" is refused).
 function closeEnough(typed, fixed) {
   const a = norm(typed).replace(/ /g, ''), b = norm(fixed).replace(/ /g, '');
-  if (a === b || a.startsWith(b) || b.startsWith(a)) return true; // plurals, "s"/"es"
+  // plurals ("s"/"es") only: "candy medicine" is not a typo of "candy"
+  if (a === b || (Math.abs(a.length - b.length) <= 2 && (a.startsWith(b) || b.startsWith(a)))) return true;
   const tol = typoTolerance(Math.max(a.length, b.length));
   return typoDist(a, b, tol) <= tol;
 }

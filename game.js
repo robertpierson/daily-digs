@@ -269,9 +269,10 @@ canRunAI().then(ok => {
 const COIN_TIER = [0, 1, 3, 6, 10, 15];
 const coinsFor = (res, daily) => { const c = res.reduce((s, r) => s + COIN_TIER[tier(r.m).level], 0); return daily ? c : Math.floor(c / 2); };
 const RARITY = {
-  common: { w: 50, color: '#d9d2c3', refund: 3 }, uncommon: { w: 28, color: '#7fd67f', refund: 6 },
-  rare: { w: 14, color: '#6ab7ff', refund: 12 }, epic: { w: 6, color: '#c99af5', refund: 25 },
-  legendary: { w: 1, color: '#ffd36b', refund: 50 },
+  // sell: what a spare sells for in the Locker, always well under a box price
+  common: { w: 50, color: '#d9d2c3', sell: 4 }, uncommon: { w: 28, color: '#7fd67f', sell: 8 },
+  rare: { w: 14, color: '#6ab7ff', sell: 15 }, epic: { w: 6, color: '#c99af5', sell: 30 },
+  legendary: { w: 1, color: '#ffd36b', sell: 60 },
 };
 const COSTUMES = {
   groundhog: { rarity: 'common', blurb: 'No disguise. Bold.' },
@@ -313,6 +314,8 @@ if (store.coins == null) {
   save();
 }
 store.locker ||= {};
+// spares used to sell themselves on the spot, but the count kept going up: reset so they can't be sold twice
+if (!store.spares) { for (const k in store.locker) store.locker[k] = Math.min(1, store.locker[k]); store.spares = 1; save(); }
 world.skin = COSTUME_ART[store.skin] ? store.skin : 'groundhog';
 
 // draw a costume into a canvas sized to fit it (silhouette for ones you don't have yet)
@@ -323,9 +326,54 @@ function paintCostume(c, id, locked) {
   x.drawImage(img, 0, 0);
   if (locked) { x.globalCompositeOperation = 'source-in'; x.fillStyle = '#5a4433'; x.fillRect(0, 0, c.width, c.height); }
 }
-function boxArt(c, box) {
-  const b = bakeSprite(SPR.chest, null, { ...PAL, h: box.color, H: box.dark });
-  c.width = b.width; c.height = b.height; c.getContext('2d').drawImage(b, 0, 0);
+// ---------- chests: lid and body drawn apart so the lid can fly off ----------
+const CHEST = {
+  backyard: { wood: '#9a5a2e', hi: '#c47c44', lo: '#6b3a1c', band: '#6c7078', bandHi: '#a9afb8', lock: '#ffd36b' },
+  snowy: { wood: '#4f8fb0', hi: '#8fd0f0', lo: '#2f5f80', band: '#cfe6f2', bandHi: '#ffffff', lock: '#8fd0f0' },
+  wild: { wood: '#6a3fa0', hi: '#9a6ad0', lo: '#432470', band: '#d89a26', bandHi: '#ffd36b', lock: '#ff5ab4' },
+};
+const CW = 30, LID_H = 15, LID_BASE = 12; // lid canvas is 15 tall; the body sits under its row 12
+function chestParts(id) {
+  const t = CHEST[id], K = '#2a1a0c';
+  const mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); draw((px, py, pw, ph, col) => { x.fillStyle = col; x.fillRect(px, py, pw, ph); }); return c; };
+  const lid = mk(CW, LID_H, r => {
+    r(3, 2, 24, 1, K); r(1, 3, 28, 9, K);                    // outline, rounded top
+    r(3, 3, 24, 1, t.hi); r(2, 4, 26, 7, t.wood); r(2, 4, 26, 1, t.hi); r(2, 10, 26, 1, t.lo);
+    r(2, 7, 26, 1, t.lo);                                     // plank seam
+    for (const bx of [6, 22]) { r(bx, 3, 2, 8, t.band); r(bx, 3, 1, 8, t.bandHi); }
+    r(13, 9, 4, 3, K); r(14, 9, 2, 2, t.lock);                // clasp
+    if (id === 'backyard') { // moss and a sprout
+      [[3, 2], [4, 1], [5, 2], [9, 2], [18, 2], [19, 1], [24, 2], [25, 2]].forEach(([a, b]) => r(a, b, 1, 1, '#5fae3a'));
+      r(14, 0, 1, 2, '#3e7d26'); r(13, 0, 1, 1, '#8fd05f'); r(15, 1, 1, 1, '#8fd05f');
+    }
+    if (id === 'snowy') { // snow cap and icicles
+      r(3, 1, 24, 2, '#ffffff'); r(2, 2, 26, 2, '#ffffff'); r(5, 0, 8, 1, '#ffffff'); r(17, 0, 7, 1, '#ffffff');
+      [[4, 2], [9, 3], [19, 2], [25, 3]].forEach(([a, n]) => r(a, 12, 1, n, '#dff4ff'));
+      r(14, 5, 2, 1, '#ffffff'); r(14, 4, 1, 1, '#ffffff'); r(15, 6, 1, 1, '#ffffff');
+    }
+    if (id === 'wild') { // gem and sparkles
+      r(13, 4, 4, 3, K); r(14, 4, 2, 2, '#ff5ab4'); r(14, 4, 1, 1, '#ffc2e6'); r(14, 6, 2, 1, '#b8307a');
+      [[3, 1], [26, 0], [10, 0]].forEach(([a, b]) => { r(a, b + 1, 3, 1, '#fff2b0'); r(a + 1, b, 1, 3, '#fff2b0'); });
+    }
+  });
+  const body = mk(CW, 14, r => {
+    r(1, 0, 28, 14, K);
+    r(2, 0, 26, 13, t.wood); r(2, 0, 26, 1, t.lo); r(2, 1, 26, 1, t.hi); r(2, 12, 26, 1, t.lo);
+    r(2, 6, 26, 1, t.lo);
+    for (const bx of [6, 22]) { r(bx, 0, 2, 13, t.band); r(bx, 0, 1, 13, t.bandHi); }
+    r(12, 1, 6, 6, K); r(13, 1, 4, 5, t.band); r(13, 1, 4, 1, t.bandHi); r(14, 3, 2, 2, K); // lock plate
+    if (id === 'backyard') { r(2, 11, 3, 2, '#5fae3a'); r(25, 10, 3, 3, '#5fae3a'); r(26, 10, 1, 1, '#8fd05f'); }
+    if (id === 'snowy') { r(2, 12, 26, 1, '#dff4ff'); r(9, 4, 1, 1, '#ffffff'); r(20, 9, 1, 1, '#ffffff'); }
+    if (id === 'wild') { r(2, 12, 26, 1, t.band); r(10, 9, 1, 1, '#fff2b0'); r(19, 3, 1, 1, '#fff2b0'); }
+  });
+  return { lid, body };
+}
+const chestCache = {};
+const chestOf = id => (chestCache[id] ||= chestParts(id));
+function boxArt(c, box) { // closed chest, for the shop
+  const { lid, body } = chestOf(box.id);
+  c.width = CW; c.height = LID_BASE + body.height;
+  const x = c.getContext('2d'); x.drawImage(body, 0, LID_BASE); x.drawImage(lid, 0, 0);
 }
 
 function renderShop() {
@@ -339,10 +387,22 @@ function renderShop() {
 }
 const RANK = Object.keys(RARITY); // common .. legendary
 const RARITY_NAME = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
+// spares = every copy past the first (Blooket style: sell for part of what a box costs)
+const spareCount = () => Object.values(store.locker).reduce((t, n) => t + Math.max(0, n - 1), 0);
+const spareValue = () => Object.entries(store.locker).reduce((t, [id, n]) => t + Math.max(0, n - 1) * RARITY[COSTUMES[id].rarity].sell, 0);
+function sellSpares() {
+  const v = spareValue(); if (!v) return;
+  store.coins += v;
+  for (const k in store.locker) store.locker[k] = Math.min(1, store.locker[k]);
+  save(); renderLocker(); toast(`+${v} coins!`);
+}
 function renderLocker() {
   const ids = Object.keys(COSTUMES).sort((a, b) => (a === 'groundhog' ? -1 : b === 'groundhog' ? 1 : RANK.indexOf(COSTUMES[a].rarity) - RANK.indexOf(COSTUMES[b].rarity)));
   const owns = id => id === 'groundhog' || store.locker[id];
   $('#locker-count').textContent = `${ids.filter(owns).length} / ${ids.length} found`;
+  const n = spareCount(), v = spareValue();
+  $('#sell-spares').hidden = !n;
+  $('#sell-spares').textContent = `Sell ${n} spare${n > 1 ? 's' : ''} for ${v} coins`;
   $('#locker-grid').innerHTML = ids.map(id => {
     const own = owns(id), rr = COSTUMES[id].rarity, where = BOXES.find(b => b.items.includes(id))?.name || 'Burrow Pass';
     return `<button type="button" data-wear="${id}" class="${world.skin === id ? 'on' : ''}${own ? '' : ' locked'}" style="--r:${RARITY[rr].color}" ${own ? '' : 'disabled'}
@@ -356,6 +416,7 @@ function wear(id) {
   partyMe({});
   toast(id === 'groundhog' ? 'Back to being a groundhog.' : `Now a totally real ${costumeName(id).toLowerCase()}.`);
 }
+$('#sell-spares').addEventListener('click', sellSpares);
 $('#locker-grid').addEventListener('click', e => { const b = e.target.closest('[data-wear]'); if (b && !b.disabled) { wear(b.dataset.wear); renderLocker(); } });
 
 let prize = null;
@@ -367,28 +428,99 @@ $('#boxes').addEventListener('click', e => {
   prize = odds(box).find(([, p]) => (roll -= p) < 0)?.[0] || box.items[0];
   const r = RARITY[COSTUMES[prize].rarity], dupe = !!store.locker[prize];
   store.locker[prize] = (store.locker[prize] || 0) + 1;
-  if (dupe) store.coins += r.refund;
   save(); renderShop();
-  // the show: box shakes, pops open, costume bounces out
-  const o = $('#opening'), boxC = $('#open-box'), pc = $('#open-prize');
+  const o = $('#opening');
   o.hidden = false; o.querySelector('.open-card').style.setProperty('--r', r.color);
-  boxArt(boxC, box); boxC.hidden = false; pc.hidden = true;
-  ['#open-rarity', '#open-name', '#open-note'].forEach(s => { $(s).textContent = ''; });
-  $('#open-btns').hidden = true;
-  boxC.classList.remove('shake'); void boxC.offsetWidth; boxC.classList.add('shake');
-  setTimeout(() => {
-    boxC.hidden = true; pc.hidden = false;
-    paintCostume(pc, prize);
-    pc.style.width = pc.width * 6 + 'px';
-    $('#open-rarity').textContent = COSTUMES[prize].rarity.toUpperCase();
-    $('#open-rarity').style.color = r.color;
-    $('#open-name').textContent = costumeName(prize);
-    $('#open-note').textContent = dupe ? `Already had one! Sold the spare for ${r.refund} coins.` : COSTUMES[prize].blurb;
-    $('#open-btns').hidden = false;
-    $('#open-wear').hidden = world.skin === prize;
+  // text goes in now (hidden) so the card doesn't jump when it shows
+  const card = o.querySelector('.open-card');
+  card.classList.add('wait'); card.classList.remove('shown');
+  $('#open-rarity').textContent = RARITY_NAME[COSTUMES[prize].rarity].toUpperCase();
+  $('#open-rarity').style.color = r.color;
+  $('#open-name').textContent = costumeName(prize);
+  $('#open-note').textContent = dupe ? `A spare! You have ${store.locker[prize]}. Sell spares in the Locker for ${r.sell} coins each.` : COSTUMES[prize].blurb;
+  $('#open-wear').hidden = world.skin === prize;
+  playOpening(box, prize, () => {
+    card.classList.remove('wait'); card.classList.add('shown');
     $('#open-ok').focus();
-  }, SCENE_REDUCED ? 0 : 950);
+  });
 });
+
+// The show: the chest drops in and rattles harder and harder while light leaks out of the lid
+// (white at first, then the prize's rarity color: a tell), the lid blows off, the costume pops out.
+// Rarer prizes rattle longer. Tap to skip ahead.
+const ST_W = 88, ST_H = 104, Z = 2; // stage pixels; the chest is drawn 2x
+let openRaf;
+function playOpening(box, id, done) {
+  const c = $('#open-stage'), x = c.getContext('2d'), { lid, body } = chestOf(box.id);
+  const rr = COSTUMES[id].rarity, col = RARITY[rr].color, lvl = RANK.indexOf(rr), img = skinImgs(id).sit;
+  const DROP = 0.35, POP = DROP + 0.9 + lvl * 0.25, cx = ST_W / 2, bodyY = ST_H - 4 - body.height * Z;
+  const parts = [], still = SCENE_REDUCED;
+  let t0 = performance.now() - (still ? (POP + 1) * 1000 : 0), last = performance.now(), landed = still, lidS = null, flash = 0, revealed = false;
+  const burst = (n, speed, colors, y) => {
+    if (still) return;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random());
+      parts.push({ x: cx + (Math.random() - 0.5) * 40, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.5, life: 0.5 + Math.random() * 0.8, c: colors[i % colors.length], s: Math.random() < 0.3 ? 2 : 1 });
+    }
+  };
+  c.onclick = () => { const t = (performance.now() - t0) / 1000; if (t < POP) t0 = performance.now() - POP * 1000; };
+  x.imageSmoothingEnabled = false;
+  cancelAnimationFrame(openRaf);
+  const frame = now => {
+    if ($('#opening').hidden) return;
+    const t = (now - t0) / 1000, dt = Math.min(0.05, (now - last) / 1000); last = now;
+    x.clearRect(0, 0, ST_W, ST_H);
+    let ox = 0, oy = 0, lift = 0, k = 0;
+    if (t < DROP) oy = -Math.round((1 - (t / DROP) ** 2) * 80);
+    else if (t < POP) {
+      if (!landed) { landed = true; burst(14, 30, ['#c9b79a', '#8a7558'], ST_H - 5); }
+      k = (t - DROP) / (POP - DROP);
+      ox = Math.round(Math.sin(t * (28 + k * 40)) * (0.6 + k * 2.6));
+      oy = Math.sin(t * (9 + k * 9)) > 0.75 - k * 0.4 ? -Math.round(1 + k * 3) : 0;
+      lift = Math.max(0, Math.round(k * 6 * (0.4 + 0.6 * Math.sin(t * 45))));
+      if (Math.random() < k * 0.8) burst(1, 30, [k < 0.6 ? '#fff6d0' : col], bodyY + oy - 1);
+    } else if (!lidS) {
+      lidS = { x: cx - CW, y: bodyY - LID_BASE * Z, vx: (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 20), vy: -120, rot: 0, vr: (Math.random() < 0.5 ? -1 : 1) * 7 };
+      if (still) lidS.y = 999;
+      flash = still ? 0 : 1;
+      burst(40 + lvl * 15, 60 + lvl * 8, [col, '#ffffff', col], bodyY);
+      if (lvl >= 3) burst(30, 80, ['#ffd36b', '#ff5ab4', '#6ab7ff', '#7fd67f'], bodyY);
+    }
+    const open = t >= POP, ko = open ? Math.min(1, (t - POP) / 0.5) : 0;
+    const hx = cx;
+    if (open) {
+      // the costume springs up out of the chest, then bobs; light rays spin behind it
+      const back = q => 1 + 2.7 * (q - 1) ** 3 + 1.7 * (q - 1) ** 2, sc = 0.3 + 1.7 * back(ko);
+      const bob = ko >= 1 && !still ? Math.round(Math.sin(t * 3) * 1.5) : 0;
+      const w = img.width * sc, h = img.height * sc, feet = bodyY + 12 - ko * 10 + bob;
+      const n = 12, ang = still ? 0 : t * 0.7, R = 46;
+      x.save(); x.globalAlpha = Math.min(0.5, ko); x.translate(hx, feet - h / 2);
+      const g = x.createRadialGradient(0, 0, 4, 0, 0, R); g.addColorStop(0, col); g.addColorStop(1, 'transparent'); x.fillStyle = g;
+      for (let i = 0; i < n; i += 2) { const a1 = ang + (i / n) * Math.PI * 2, a2 = ang + ((i + 1) / n) * Math.PI * 2; x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a1) * R, Math.sin(a1) * R); x.lineTo(Math.cos(a2) * R, Math.sin(a2) * R); x.fill(); }
+      x.restore();
+      x.drawImage(img, Math.round(hx - w / 2), Math.round(feet - h), Math.round(w), Math.round(h));
+      if (ko >= 1 && !still && Math.random() < 0.08) parts.push({ x: hx + (Math.random() - 0.5) * 50, y: feet - Math.random() * h, vx: 0, vy: -6, life: 0.5, c: '#ffffff', s: 1 });
+    }
+    x.drawImage(body, cx - CW + ox, bodyY + oy, CW * Z, body.height * Z);
+    if (!open) {
+      if (lift) { x.fillStyle = k < 0.6 ? '#fff6d0' : col; x.fillRect(cx - 26 + ox, bodyY + oy - lift, 52, lift); }
+      x.drawImage(lid, cx - CW + ox, bodyY + oy - LID_BASE * Z - lift, CW * Z, LID_H * Z);
+    } else if (lidS.y < ST_H + 20) {
+      lidS.vy += 320 * dt; lidS.x += lidS.vx * dt; lidS.y += lidS.vy * dt; lidS.rot += lidS.vr * dt;
+      x.save(); x.translate(lidS.x + CW, lidS.y + LID_BASE); x.rotate(lidS.rot); x.drawImage(lid, -CW, -LID_BASE, CW * Z, LID_H * Z); x.restore();
+    }
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      p.life -= dt; if (p.life <= 0) { parts.splice(i, 1); continue; }
+      p.vy += 110 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      x.fillStyle = p.c; x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+    }
+    if (flash > 0) { x.fillStyle = `rgba(255,255,255,${flash})`; x.fillRect(0, 0, ST_W, ST_H); flash -= dt * 3; }
+    if (ko >= 0.6 && !revealed) { revealed = true; done(); }
+    if (!still || !revealed) openRaf = requestAnimationFrame(frame);
+  };
+  openRaf = requestAnimationFrame(frame);
+}
 const closeOpening = () => { $('#opening').hidden = true; };
 $('#open-ok').addEventListener('click', closeOpening);
 $('#open-wear').addEventListener('click', () => { wear(prize); closeOpening(); });
@@ -417,9 +549,10 @@ function renderPacks() {
 $('#pack-grid').addEventListener('click', e => { const b = e.target.closest('[data-pack]'); if (b) startPack(b.dataset.pack); });
 
 // ---------- Burrow Pass: rewards for your best daily streak ----------
+// by day 14 the coin rewards alone (390) open five Wild Boxes
 const PASS = [
-  { day: 1, coins: 20 }, { day: 2, skin: 'hamster' }, { day: 3, coins: 40 }, { day: 5, skin: 'frog' },
-  { day: 7, coins: 75 }, { day: 10, skin: 'koala' }, { day: 14, coins: 120 }, { day: 30, skin: 'royal' },
+  { day: 1, coins: 30 }, { day: 2, skin: 'hamster' }, { day: 3, coins: 60 }, { day: 5, skin: 'frog' },
+  { day: 7, coins: 100 }, { day: 10, skin: 'koala' }, { day: 14, coins: 200 }, { day: 21, coins: 300 }, { day: 30, skin: 'royal' },
 ];
 store.claimed ||= [];
 store.bestStreak = Math.max(store.bestStreak || 0, stats().streak);
@@ -451,7 +584,10 @@ $('#pass-list').addEventListener('click', e => {
 
 // ---------- party: play the same prompts with friends, live ----------
 // Peer to peer (WebRTC). PeerJS's free public server only introduces the players; the host relays scores.
-const party = { peer: null, host: false, code: '', conns: [], hostConn: null, members: [], me: null };
+// The host (who made the party) relays everything. The leader (crown) runs the party: topic, speed, start,
+// lock, kick, pass the crown. The leader starts as the host and goes back to the host if the leader leaves.
+const PARTY0 = () => ({ peer: null, host: false, code: '', conns: [], hostConn: null, members: [], me: null, leader: null, pick: 'mix', diff: 'normal', locked: false });
+const party = PARTY0();
 store.name ||= 'Groundhog';
 $('#party-name').value = store.name;
 const cleanName = n => String(n || '').replace(/[^\p{L}\p{N} .'_-]/gu, '').trim().slice(0, 14) || 'Groundhog';
@@ -473,15 +609,40 @@ function partyMe(info) {
   else if (party.hostConn?.open) { party.mine = { ...party.mine, ...myInfo(), ...info }; party.hostConn.send({ t: 'me', ...party.mine }); }
 }
 function broadcast() {
-  const msg = { t: 'party', code: party.code, members: party.members };
+  if (!party.members.some(m => m.id === party.leader)) party.leader = party.me; // the leader left: crown back to the host
+  const msg = { t: 'party', code: party.code, members: party.members, leader: party.leader, pick: party.pick, diff: party.diff, locked: party.locked };
   party.conns.forEach(c => c.open && c.send(msg));
   renderParty();
 }
+const okPick = k => (k === 'mix' || PACKS[k] ? k : 'mix');
+const okDiff = k => (DIFFS[k] ? k : 'normal');
+// leader commands; the host runs them (from itself, or from a guest only if that guest holds the crown)
+function runCmd(d) {
+  if (d.c === 'set') { if (d.pick != null) party.pick = okPick(d.pick); if (d.diff != null) party.diff = okDiff(d.diff); }
+  if (d.c === 'lock') party.locked = !!d.on;
+  if (d.c === 'lead' && party.members.some(m => m.id === d.id)) { party.leader = String(d.id); toast(`${party.members.find(m => m.id === d.id).name} is the party leader now.`); }
+  if (d.c === 'kick' && d.id !== party.me) {
+    const conn = party.conns.find(c => c.peer === d.id);
+    if (conn) { conn.open && conn.send({ t: 'kicked' }); setTimeout(() => conn.close(), 300); }
+    party.members = party.members.filter(m => m.id !== d.id);
+  }
+  if (d.c === 'start') return startParty();
+  broadcast();
+}
+function leaderDo(d) {
+  if (party.leader !== party.me) return;
+  if (party.host) runCmd(d); else if (party.hostConn?.open) party.hostConn.send({ t: 'cmd', ...d });
+}
 // the host trusts nobody: every field from a guest is checked
 function hostGot(conn, d) {
-  if (!d || typeof d !== 'object' || d.t !== 'me') return;
+  if (!d || typeof d !== 'object') return;
+  if (d.t === 'cmd') { if (conn.peer === party.leader && ['set', 'lock', 'lead', 'kick', 'start'].includes(d.c)) runCmd({ c: d.c, pick: d.pick, diff: d.diff, on: d.on, id: String(d.id || '') }); return; }
+  if (d.t !== 'me') return;
   let m = party.members.find(x => x.id === conn.peer);
-  if (!m) { if (party.members.length >= 8) return conn.close(); m = { id: conn.peer, total: 0, n: 0, done: false }; party.members.push(m); toast(`${cleanName(d.name)} joined!`); }
+  if (!m) {
+    if (party.locked || party.members.length >= 8) { conn.send({ t: 'locked' }); return setTimeout(() => conn.close(), 300); }
+    m = { id: conn.peer, total: 0, n: 0, done: false }; party.members.push(m); toast(`${cleanName(d.name)} joined!`);
+  }
   Object.assign(m, { name: cleanName(d.name), skin: okSkin(d.skin) });
   if ('total' in d) Object.assign(m, { total: Math.max(0, Math.min(1e5, +d.total || 0)), n: Math.max(0, Math.min(99, +d.n || 0)), done: !!d.done });
   broadcast();
@@ -491,7 +652,12 @@ function guestGot(d) {
   if (d.t === 'party' && Array.isArray(d.members)) {
     party.code = String(d.code).slice(0, 4);
     party.members = d.members.slice(0, 8).map(m => ({ id: String(m.id), name: cleanName(m.name), skin: okSkin(m.skin), total: +m.total || 0, n: +m.n || 0, done: !!m.done }));
+    Object.assign(party, { leader: String(d.leader), pick: okPick(d.pick), diff: okDiff(d.diff), locked: !!d.locked });
     renderParty();
+  }
+  if (d.t === 'kicked' || d.t === 'locked') {
+    party.bye = true; leaveParty();
+    partyStatus(d.t === 'kicked' ? 'The party leader removed you from the party.' : 'That party is locked or full.');
   }
   if (d.t === 'start' && Array.isArray(d.prompts) && d.prompts.length) {
     if (!$('#play').hidden) return toast('Your party started a dig. Finish this one, then catch the next!');
@@ -500,14 +666,20 @@ function guestGot(d) {
   }
 }
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-async function createParty(tries = 3) {
+// one party at a time: double taps on Make/Join used to open a second connection (two of you)
+let connecting = false;
+async function createParty(tries = 3, retry) {
+  if ((connecting && !retry) || party.peer) return;
+  connecting = true;
   partyStatus('Making a party...');
   try {
     const Peer = await loadPeer();
     const code = Array.from({ length: 4 }, () => CODE_ABC[(Math.random() * CODE_ABC.length) | 0]).join('');
     const peer = new Peer('daily-digs-' + code);
     peer.on('open', id => {
-      Object.assign(party, { peer, host: true, code, me: id, conns: [], members: [{ id, ...myInfo(), total: 0, n: 0, done: false }] });
+      if (party.peer === peer) return; // reconnected to the party server, nothing else changes
+      connecting = false;
+      Object.assign(party, PARTY0(), { peer, host: true, code, me: id, leader: id, diff: store.diff, members: [{ id, ...myInfo(), total: 0, n: 0, done: false }] });
       partyStatus('Tell your friends the code.'); broadcast();
     });
     peer.on('connection', conn => {
@@ -515,43 +687,64 @@ async function createParty(tries = 3) {
       conn.on('data', d => hostGot(conn, d));
       conn.on('close', () => { party.conns = party.conns.filter(c => c !== conn); party.members = party.members.filter(m => m.id !== conn.peer); broadcast(); });
     });
+    // phones drop the party server when you switch apps (to send the code): sign back in so friends can still join
+    peer.on('disconnected', () => { if (party.peer === peer && !peer.destroyed) setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 1000); });
     peer.on('error', e => {
-      if (e.type === 'unavailable-id' && tries > 0) { peer.destroy(); return createParty(tries - 1); }
-      if (!party.peer) partyStatus(`Couldn't make a party (${e.type || e.message}).`);
+      if (e.type === 'unavailable-id' && tries > 0 && party.peer !== peer) { peer.destroy(); return createParty(tries - 1, true); }
+      if (!party.peer) { connecting = false; partyStatus(`Couldn't make a party (${e.type || e.message}).`); }
     });
-  } catch (e) { partyStatus(e.message); }
+  } catch (e) { connecting = false; partyStatus(e.message); }
+}
+// guests: a dropped line (app switch, wifi blip) retries a few times before giving up on the party
+function hookHost(peer, code, tries) {
+  const conn = peer.connect('daily-digs-' + code, { reliable: true });
+  conn.on('open', () => {
+    connecting = false;
+    Object.assign(party, { peer, host: false, code, me: peer.id, hostConn: conn, mine: party.mine || {} });
+    partyStatus(''); partyMe({});
+  });
+  conn.on('data', guestGot);
+  conn.on('close', () => {
+    if (party.peer !== peer || party.hostConn !== conn || party.bye) return;
+    if (tries > 0 && !peer.destroyed) { partyStatus('Lost the party, reconnecting...'); return setTimeout(() => hookHost(peer, code, tries - 1), 1500); }
+    leaveParty(); toast('The party ended.');
+  });
 }
 async function joinParty(code) {
   code = code.toUpperCase().replace(/[^A-Z]/g, '');
   if (code.length !== 4) return partyStatus('Party codes are 4 letters.');
+  if (connecting || party.peer) return;
+  connecting = true;
   partyStatus('Joining...');
   try {
     const Peer = await loadPeer(), peer = new Peer();
-    peer.on('open', id => {
-      const conn = peer.connect('daily-digs-' + code, { reliable: true });
-      conn.on('open', () => {
-        Object.assign(party, { peer, host: false, code, me: id, hostConn: conn, mine: {} });
-        partyStatus(''); partyMe({});
-      });
-      conn.on('data', guestGot);
-      conn.on('close', () => { if (party.peer === peer) { leaveParty(); toast('The party ended.'); } });
+    peer.on('open', () => { if (!party.hostConn) hookHost(peer, code, 3); });
+    peer.on('disconnected', () => { if (party.peer === peer && !peer.destroyed) setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 1000); });
+    peer.on('error', e => {
+      if (party.peer === peer) { // already in: a lost line retries, but a host that's gone is gone
+        if (e.type === 'peer-unavailable') { party.bye = true; leaveParty(); toast('The party ended.'); }
+        return;
+      }
+      connecting = false; peer.destroy();
+      partyStatus(e.type === 'peer-unavailable' ? 'No party with that code.' : `Couldn't join (${e.type || e.message}).`);
     });
-    peer.on('error', e => { partyStatus(e.type === 'peer-unavailable' ? 'No party with that code.' : `Couldn't join (${e.type || e.message}).`); if (party.peer !== peer) peer.destroy(); });
-  } catch (e) { partyStatus(e.message); }
+  } catch (e) { connecting = false; partyStatus(e.message); }
 }
+document.addEventListener('visibilitychange', () => { const p = party.peer; if (!document.hidden && p && p.disconnected && !p.destroyed) p.reconnect(); });
 function leaveParty() {
   const p = party.peer;
-  Object.assign(party, { peer: null, host: false, code: '', conns: [], hostConn: null, members: [], me: null });
+  connecting = false;
+  Object.assign(party, PARTY0());
   p?.destroy();
   renderParty();
 }
 function startParty() {
   if (!party.host) return;
-  const pick = $('#party-pick').value;
+  const pick = party.pick, time = DIFFS[party.diff].time;
   const list = pick === 'mix' ? shuffled(PROMPTS.length, seed()).slice(0, PER_DAY).map(i => PROMPTS[i])
     : shuffled(PACKS[pick].prompts.length, seed()).slice(0, PER_DAY).map(i => PACKS[pick].prompts[i]);
   party.members.forEach(m => Object.assign(m, { total: 0, n: 0, done: false }));
-  const time = DIFFS[store.diff].time;
+  broadcast();
   party.conns.forEach(c => c.open && c.send({ t: 'start', prompts: list, time }));
   startDig('party', list, time);
 }
@@ -561,24 +754,41 @@ function renderBoard() {
   $('#party-board').innerHTML = $('#party-results').innerHTML = html;
 }
 function renderParty() {
-  const inP = !!party.peer;
+  const inP = !!party.peer, lead = inP && party.leader === party.me, host = party.members[0]?.id;
   $('#party-dot').hidden = !inP;
   $('#party-out').hidden = inP; $('#party-in').hidden = !inP;
-  $('#party-code').innerHTML = inP ? `Code <b>${esc(party.code)}</b>` : '';
-  $('#party-members').innerHTML = party.members.map(m =>
-    `<li><canvas data-c="${m.skin}"></canvas><span>${esc(m.name)}${m.id === party.me ? ' (you)' : ''}${m.id === party.members[0]?.id ? ' · host' : ''}</span></li>`).join('');
+  $('#party-code').innerHTML = inP ? `Code <b>${esc(party.code)}</b>${party.locked ? ' (locked)' : ''}` : '';
+  $('#party-members').innerHTML = party.members.map(m => {
+    const tags = [m.id === party.me && 'you', m.id === party.leader && 'leader', m.id === host && m.id !== party.leader && 'host'].filter(Boolean).join(' · ');
+    const ctl = lead && m.id !== party.me ? `<span class="ctl"><button type="button" data-lead="${esc(m.id)}" title="Make leader">Crown</button>${m.id !== host ? `<button type="button" data-kick="${esc(m.id)}" title="Remove from party">Kick</button>` : ''}</span>` : '';
+    return `<li class="${m.id === party.leader ? 'lead' : ''}"><canvas data-c="${m.skin}"></canvas><span>${esc(m.name)}${tags ? `<small>${tags}</small>` : ''}</span>${ctl}</li>`;
+  }).join('');
   document.querySelectorAll('#party-members canvas').forEach(c => paintCostume(c, c.dataset.c));
-  $('#party-pick-wrap').hidden = $('#party-start').hidden = !party.host;
-  $('#party-wait').hidden = party.host;
-  $('#party-start').textContent = `Start the party dig (${DIFFS[store.diff].name}, ${DIFFS[store.diff].time}s)`;
+  $('#party-pick').value = party.pick; $('#party-speed').value = party.diff;
+  $('#party-pick').disabled = $('#party-speed').disabled = !lead;
+  $('#party-start').hidden = $('#party-lock').hidden = !lead;
+  $('#party-lock').textContent = party.locked ? 'Unlock the party' : 'Lock the party (no new joins)';
+  const d = DIFFS[party.diff];
+  $('#party-start').textContent = `Start the party dig (${d.name}, ${d.time}s)`;
+  $('#party-wait').hidden = lead;
+  $('#party-wait').textContent = `Waiting for ${party.members.find(m => m.id === party.leader)?.name || 'the leader'} (leader) to start...`;
   world.crew = party.members.filter(m => m.id !== party.me).map(m => m.skin).slice(0, 6);
   renderBoard();
 }
 $('#party-pick').innerHTML = `<option value="mix">Mixed bag</option>` + Object.entries(PACKS).map(([id, p]) => `<option value="${id}">${esc(p.name)}</option>`).join('');
-$('#party-name').addEventListener('change', () => { store.name = cleanName($('#party-name').value); $('#party-name').value = store.name; save(); });
+$('#party-speed').innerHTML = Object.entries(DIFFS).map(([id, d]) => `<option value="${id}">${d.name} (${d.time}s)</option>`).join('');
+$('#party-pick').addEventListener('change', () => leaderDo({ c: 'set', pick: $('#party-pick').value }));
+$('#party-speed').addEventListener('change', () => leaderDo({ c: 'set', diff: $('#party-speed').value }));
+$('#party-lock').addEventListener('click', () => leaderDo({ c: 'lock', on: !party.locked }));
+$('#party-members').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.lead) leaderDo({ c: 'lead', id: b.dataset.lead });
+  if (b.dataset.kick) leaderDo({ c: 'kick', id: b.dataset.kick });
+});
+$('#party-name').addEventListener('change', () => { store.name = cleanName($('#party-name').value); $('#party-name').value = store.name; save(); partyMe({}); });
 $('#party-create').addEventListener('click', () => createParty());
 $('#party-join').addEventListener('submit', e => { e.preventDefault(); joinParty($('#party-code-in').value); });
-$('#party-start').addEventListener('click', startParty);
+$('#party-start').addEventListener('click', () => leaderDo({ c: 'start' }));
 $('#party-leave').addEventListener('click', () => { leaveParty(); partyStatus('You left the party.'); });
 
 // ---------- tabs ----------
@@ -602,7 +812,11 @@ $('#home-btn').addEventListener('click', home);
 
 // ---------- admin sandbox: free coins, every costume, full pass, replay the daily ----------
 if (ADMIN) {
-  if (!store.admin) { store.admin = 1; store.coins = 99999; save(); }
+  if ((store.admin || 0) < 2) { // v2: start with every costume to look them over
+    store.admin = 2; store.coins = Math.max(store.coins, 99999);
+    Object.keys(COSTUMES).forEach(id => { if (id !== 'groundhog') store.locker[id] ||= 1; });
+    save();
+  }
   const panel = document.createElement('details');
   panel.id = 'admin';
   panel.innerHTML = `<summary>Admin sandbox</summary><p>Separate save. Your real progress is untouched.</p>
