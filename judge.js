@@ -5,8 +5,11 @@
 // Per answer: 1) look it up on Wikipedia / Wiktionary (no entry = made up, rejected; typos fixed by
 // Wikipedia's "did you mean"); 2) one short AI call reads the entry: does it fit, how rare is it.
 const WEBLLM_URL = 'https://esm.run/@mlc-ai/web-llm@0.2.89';
-// ?model=<WebLLM model id> picks another model (e.g. a bigger one on a strong PC).
-const WEBLLM_MODEL = new URLSearchParams(location.search).get('model') || 'Qwen3.5-2B-q4f16_1-MLC';
+// Phones and low-memory devices get the small model (~0.5 GB), computers the 2B one (~1.2 GB).
+// ?model=<WebLLM model id> picks another (e.g. a bigger one on a strong PC).
+const SMALL_DEVICE = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) < 8;
+const WEBLLM_MODEL = new URLSearchParams(location.search).get('model')
+  || (SMALL_DEVICE ? 'Qwen3.5-0.8B-q4f16_1-MLC' : 'Qwen3.5-2B-q4f16_1-MLC');
 
 const RARITIES = ['very common', 'common', 'uncommon', 'rare', 'very rare', 'ultra rare'];
 
@@ -70,10 +73,15 @@ function loadJudge(onProgress = () => {}) {
         ask: async (task, text) => parseJSON(await (await bases.get(task).clone()).prompt(text, { responseConstraint: task.schema })),
       });
     }
+    navigator.storage?.persist?.().catch(() => {}); // ask the browser not to evict the download
     const webllm = await import(WEBLLM_URL);
     const engine = await webllm.CreateMLCEngine(WEBLLM_MODEL, {
-      initProgressCallback: p => onProgress(p.progress, /^Fetching/.test(p.text) && !/cache/i.test(p.text)
-        ? 'Downloading the AI judge (only the first time)' : 'Loading the AI judge'),
+      initProgressCallback: p => {
+        const mb = +(/(\d+)MB fetched/.exec(p.text) || [])[1];
+        onProgress(p.progress, mb && p.progress > 0.01
+          ? `Downloading the AI judge, one time only: ${mb} of ${Math.round(mb / p.progress)} MB`
+          : /^Loading model/.test(p.text) ? 'Loading the AI judge' : 'Getting the AI judge ready');
+      },
     });
     const b = {
       name: WEBLLM_MODEL,

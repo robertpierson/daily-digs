@@ -28,26 +28,33 @@
     <section id="home" class="card">
       <h1>Daily Digs</h1>
       <p class="tag">He saw his shadow. Six more weeks of digging.</p>
+      <details class="howto" id="howto"><summary>How to play</summary>
       <ol class="how">
         <li><b>7 prompts</b>, <b>20 seconds</b> each.</li>
         <li>Say what everybody says? A shallow scratch.</li>
         <li>Say something rare? <b>Dig deep.</b> Rarest of all: <b>one in a groundhogillion</b>.</li>
         <li>An AI judge on your device rules on every answer.</li>
         <li>Same dig for everyone. Can you reach the core?</li>
-      </ol>
+      </ol></details>
       <button class="btn primary" id="start-daily" type="button">Start today's dig</button>
       <button class="btn ghost" id="start-practice" type="button">Endless burrow</button>
-      <button class="btn ghost" id="open-shop" type="button">Costume closet</button>
+      <div class="duo"><button class="btn ghost" id="open-shop" type="button">Box shop</button><button class="btn ghost" id="open-locker" type="button">Locker</button></div>
       <p class="hints" id="ai-status"></p>
       <div class="stats" id="stats"></div>
     </section>
 
     <section id="shop" class="card" hidden>
-      <h2>Costume closet</h2>
-      <p class="tag">Every 100 m you dig earns a carrot. Spend them on disguises. Dig well enough and the disguise might slip...</p>
-      <p class="carrots"><b id="carrots">0</b> carrots</p>
-      <ul class="skins" id="skins"></ul>
-      <button class="btn ghost" id="shop-back" type="button">Back</button>
+      <div class="row"><h2>Box shop</h2><p class="coins"><b id="coins">0</b> coins</p></div>
+      <p class="hints">Earn coins on every dig: the rarer your answers, the more you get. Boxes hold costumes for your groundhog. Nobody needs to know it's a groundhog.</p>
+      <div class="boxes" id="boxes"></div>
+      <div class="duo"><button class="btn ghost" id="to-locker" type="button">Locker</button><button class="btn ghost" id="shop-back" type="button">Back</button></div>
+    </section>
+
+    <section id="locker" class="card" hidden>
+      <div class="row"><h2>Locker</h2><p class="coins" id="locker-count"></p></div>
+      <p class="hints">Tap a costume to wear it. Give a great answer in costume and watch closely...</p>
+      <div class="locker" id="locker-grid"></div>
+      <div class="duo"><button class="btn ghost" id="to-shop" type="button">Box shop</button><button class="btn ghost" id="locker-back" type="button">Back</button></div>
     </section>
 
     <section id="play" class="card" hidden>
@@ -85,17 +92,29 @@
       <p id="earned" class="finds"></p>
       <button class="btn primary" id="share" type="button">Share result</button>
       <button class="btn ghost" id="again" type="button">Endless burrow</button>
-      <button class="btn ghost" id="open-shop2" type="button">Costume closet</button>
+      <div class="duo"><button class="btn ghost" id="open-shop2" type="button">Box shop</button><button class="btn ghost" id="open-locker2" type="button">Locker</button></div>
       <p class="next" id="next-dig"></p>
       <div class="stats" id="end-stats"></div>
     </section>
   </main>
+
+  <div id="opening" class="opening" hidden>
+    <div class="open-card card">
+      <canvas id="open-box" width="12" height="10"></canvas>
+      <canvas id="open-prize" hidden></canvas>
+      <p class="label"><span id="open-rarity"></span></p>
+      <h2 id="open-name"></h2>
+      <p id="open-note" class="hints"></p>
+      <div class="duo" id="open-btns"><button class="btn primary" id="open-wear" type="button">Wear it</button><button class="btn ghost" id="open-ok" type="button">Nice!</button></div>
+    </div>
+  </div>
 
   <footer><a href="https://github.com/robertpierson/daily-digs" target="_blank" rel="noopener">Open source</a> · no ads · no tracking</footer>
 
   <script src="prompts.js"></script>
   <script src="judge.js"></script>
   <script src="logic.js"></script>
+  <script src="costumes.js"></script>
   <script src="scene.js"></script>
   <script src="game.js"></script>
 </body>

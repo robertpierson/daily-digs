@@ -37,8 +37,9 @@ world.onFrame = m => {
   $('#layer').textContent = m > 0 ? layerAt(m).name : 'The Surface';
 };
 
-function show(id) { ['home', 'shop', 'play', 'end'].forEach(s => { $('#' + s).hidden = s !== id; }); }
+function show(id) { ['home', 'shop', 'locker', 'play', 'end'].forEach(s => { $('#' + s).hidden = s !== id; }); }
 $('#daynum').textContent = `#${DAY}`;
+$('#howto').open = innerWidth >= 900; // phones: folded so the groundhog shows
 
 let mode, order, idx, results, depth, timerStart, raf, locked, judging, shovels;
 const SHOVELS = 3; // endless mode: run out of time this many times and the dig is over
@@ -144,11 +145,11 @@ function end() {
   const total = results.reduce((s, r) => s + r.m, 0);
   if (mode === 'daily') store.days[TODAY] = { total, results };
   else store.endlessBest = Math.max(store.endlessBest || 0, total);
-  const earned = Math.round(total / 100);
-  store.carrots = (store.carrots || 0) + earned;
+  const earned = coinsFor(results, mode === 'daily');
+  store.coins += earned;
   save();
   showEnd(total, results, mode === 'daily');
-  $('#earned').textContent = `+${earned} carrot${earned === 1 ? '' : 's'} for the costume closet (you have ${store.carrots}).`;
+  $('#earned').textContent = `+${earned} coins! You have ${store.coins}. Spend them in the Box shop.`;
 }
 
 function showEnd(total, res, daily) {
@@ -209,36 +210,126 @@ canRunAI().then(ok => {
   if (localStorage.getItem('daily-digs:judge-ready')) wakeJudge(); // cached: wake it now
 });
 
-// ---------- costume closet ----------
-world.skin = SKINS[store.skin] ? store.skin : 'groundhog';
-// players from before the closet existed get carrots for the digs they already did
-if (store.carrots == null) store.carrots = Object.values(store.days).reduce((s, d) => s + Math.round(d.total / 100), 0);
-function renderShop() {
-  const owned = new Set(['groundhog', ...(store.owned || [])]);
-  $('#carrots').textContent = store.carrots || 0;
-  $('#skins').innerHTML = Object.entries(SKINS).map(([id, k]) => {
-    const btn = world.skin === id ? '<button class="btn primary" disabled>Wearing</button>'
-      : owned.has(id) ? `<button class="btn ghost" data-wear="${id}">Wear</button>`
-      : `<button class="btn primary" data-buy="${id}" ${(store.carrots || 0) < k.cost ? 'disabled' : ''}>${k.cost} carrots</button>`;
-    return `<li><canvas width="22" height="22" data-skin="${id}"></canvas><div><b>${esc(k.name)}</b><small>${esc(k.blurb)}</small></div>${btn}</li>`;
-  }).join('');
-  document.querySelectorAll('#skins canvas').forEach(c => c.getContext('2d').drawImage(skinImgs(c.dataset.skin).sit, 0, 0));
+// ---------- coins, boxes, locker ----------
+// Coins per answer by rank (Not a scratch .. One in a groundhogillion). Endless pays half.
+const COIN_TIER = [0, 1, 3, 6, 10, 15];
+const coinsFor = (res, daily) => { const c = res.reduce((s, r) => s + COIN_TIER[tier(r.m).level], 0); return daily ? c : Math.floor(c / 2); };
+const RARITY = {
+  common: { w: 50, color: '#d9d2c3', refund: 3 }, uncommon: { w: 28, color: '#7fd67f', refund: 6 },
+  rare: { w: 14, color: '#6ab7ff', refund: 12 }, epic: { w: 6, color: '#c99af5', refund: 25 },
+  legendary: { w: 1, color: '#ffd36b', refund: 50 },
+};
+const COSTUMES = {
+  groundhog: { rarity: 'common', blurb: 'No disguise. Bold.' },
+  bunny: { rarity: 'common', blurb: 'Hops? Sure. Digs? Suspiciously well.' },
+  raccoon: { rarity: 'uncommon', blurb: 'A masked bandit. A very real raccoon.' },
+  fox: { rarity: 'rare', blurb: 'A sly red fox. Please ignore the teeth.' },
+  redpanda: { rarity: 'epic', blurb: 'The fluffiest disguise in the forest.' },
+  penguin: { rarity: 'common', blurb: "Can't fly. Can dig. Totally normal penguin." },
+  polar: { rarity: 'uncommon', blurb: 'Big, white, and definitely not a groundhog.' },
+  arcticfox: { rarity: 'rare', blurb: 'Blends into the snow. Mostly.' },
+  leopard: { rarity: 'epic', blurb: 'A fearsome snow leopard. That happens to burrow.' },
+  dragon: { rarity: 'rare', blurb: 'Breathes fire. Allegedly.' },
+  unicorn: { rarity: 'epic', blurb: 'Magical. Sparkly. Has buck teeth.' },
+  golden: { rarity: 'legendary', blurb: 'A solid gold groundhog suit. Blinding.' },
+};
+const costumeName = id => (id === 'groundhog' ? 'Just a groundhog' : COSTUME_ART[id].name);
+const BOXES = [
+  { id: 'forest', name: 'Forest Box', cost: 25, color: '#86c95f', dark: '#4e7f35', items: ['bunny', 'raccoon', 'fox', 'redpanda'] },
+  { id: 'snowy', name: 'Snowy Box', cost: 40, color: '#8fd0f0', dark: '#4f8fb0', items: ['penguin', 'polar', 'arcticfox', 'leopard'] },
+  { id: 'mythic', name: 'Mythic Box', cost: 75, color: '#c99af5', dark: '#7d4fc0', items: ['dragon', 'unicorn', 'golden'] },
+];
+const odds = box => { const t = box.items.reduce((s, id) => s + RARITY[COSTUMES[id].rarity].w, 0); return box.items.map(id => [id, RARITY[COSTUMES[id].rarity].w / t]); };
+
+// saves from before boxes: carrots become coins, the old worm suit is refunded, the leopard is kept
+if (store.coins == null) {
+  store.coins = (store.carrots ?? Object.values(store.days).reduce((s, d) => s + coinsFor(d.results, true), 0))
+    + ((store.owned || []).includes('worm') ? 25 : 0);
+  store.locker = (store.owned || []).includes('leopard') ? { leopard: 1 } : {};
+  delete store.carrots; delete store.owned;
+  save();
 }
-$('#skins').addEventListener('click', e => {
-  const buy = e.target.dataset.buy, wear = e.target.dataset.wear || buy;
-  if (buy) {
-    if ((store.carrots || 0) < SKINS[buy].cost) return;
-    store.carrots -= SKINS[buy].cost;
-    store.owned = [...(store.owned || []), buy];
-  }
-  if (!wear) return;
-  world.skin = store.skin = wear; save(); renderShop();
-  toast(wear === 'groundhog' ? 'Back to being a groundhog.' : `Now a totally real ${SKINS[wear].name.toLowerCase()}.`);
+store.locker ||= {};
+world.skin = COSTUME_ART[store.skin] ? store.skin : 'groundhog';
+
+// draw a costume into a canvas sized to fit it (silhouette for ones you don't have yet)
+function paintCostume(c, id, locked) {
+  const img = skinImgs(id).sit;
+  c.width = img.width; c.height = img.height;
+  const x = c.getContext('2d');
+  x.drawImage(img, 0, 0);
+  if (locked) { x.globalCompositeOperation = 'source-in'; x.fillStyle = '#1a110a'; x.fillRect(0, 0, c.width, c.height); }
+}
+function boxArt(c, box) {
+  const b = bakeSprite(SPR.chest, null, { ...PAL, h: box.color, H: box.dark });
+  c.width = b.width; c.height = b.height; c.getContext('2d').drawImage(b, 0, 0);
+}
+
+function renderShop() {
+  $('#coins').textContent = store.coins;
+  $('#boxes').innerHTML = BOXES.map(b => `<div class="box" style="--box:${b.color}"><canvas data-box="${b.id}"></canvas>
+    <div><b>${b.name}</b><div class="odds">${odds(b).map(([id, p]) =>
+      `<span title="${esc(costumeName(id))}"><canvas data-c="${id}"></canvas>${p < 0.1 ? (p * 100).toFixed(1) : Math.round(p * 100)}%</span>`).join('')}</div></div>
+    <button class="btn primary" data-open="${b.id}" ${store.coins < b.cost ? 'disabled' : ''}>${b.cost} coins</button></div>`).join('');
+  document.querySelectorAll('#boxes canvas[data-box]').forEach(c => boxArt(c, BOXES.find(b => b.id === c.dataset.box)));
+  document.querySelectorAll('#boxes canvas[data-c]').forEach(c => paintCostume(c, c.dataset.c, !store.locker[c.dataset.c]));
+}
+function renderLocker() {
+  const ids = Object.keys(COSTUMES), have = ids.filter(id => id === 'groundhog' || store.locker[id]);
+  $('#locker-count').textContent = `${have.length} / ${ids.length} found`;
+  $('#locker-grid').innerHTML = ids.map(id => {
+    const own = id === 'groundhog' || store.locker[id], r = RARITY[COSTUMES[id].rarity];
+    return `<button type="button" data-wear="${id}" class="${world.skin === id ? 'on' : ''}" style="--r:${r.color}" ${own ? '' : 'disabled'}
+      title="${own ? esc(COSTUMES[id].blurb) : 'Not found yet'}"><canvas data-c="${id}"></canvas>${own ? esc(costumeName(id)) : '???'}${store.locker[id] > 1 ? `<small>x${store.locker[id]}</small>` : ''}</button>`;
+  }).join('');
+  document.querySelectorAll('#locker-grid canvas').forEach(c => paintCostume(c, c.dataset.c, !(c.dataset.c === 'groundhog' || store.locker[c.dataset.c])));
+}
+function wear(id) {
+  world.skin = store.skin = id; save();
+  world.boop = 1;
+  toast(id === 'groundhog' ? 'Back to being a groundhog.' : `Now a totally real ${costumeName(id).toLowerCase()}.`);
+}
+$('#locker-grid').addEventListener('click', e => { const b = e.target.closest('[data-wear]'); if (b && !b.disabled) { wear(b.dataset.wear); renderLocker(); } });
+
+let prize = null;
+$('#boxes').addEventListener('click', e => {
+  const id = e.target.dataset.open, box = BOXES.find(b => b.id === id);
+  if (!box || store.coins < box.cost) return;
+  store.coins -= box.cost;
+  let roll = Math.random();
+  prize = odds(box).find(([, p]) => (roll -= p) < 0)?.[0] || box.items[0];
+  const r = RARITY[COSTUMES[prize].rarity], dupe = !!store.locker[prize];
+  store.locker[prize] = (store.locker[prize] || 0) + 1;
+  if (dupe) store.coins += r.refund;
+  save(); renderShop();
+  // the show: box shakes, pops open, costume bounces out
+  const o = $('#opening'), boxC = $('#open-box'), pc = $('#open-prize');
+  o.hidden = false; o.querySelector('.open-card').style.setProperty('--r', r.color);
+  boxArt(boxC, box); boxC.hidden = false; pc.hidden = true;
+  ['#open-rarity', '#open-name', '#open-note'].forEach(s => { $(s).textContent = ''; });
+  $('#open-btns').hidden = true;
+  boxC.classList.remove('shake'); void boxC.offsetWidth; boxC.classList.add('shake');
+  setTimeout(() => {
+    boxC.hidden = true; pc.hidden = false;
+    paintCostume(pc, prize);
+    pc.style.width = pc.width * 6 + 'px';
+    $('#open-rarity').textContent = COSTUMES[prize].rarity.toUpperCase();
+    $('#open-rarity').style.color = r.color;
+    $('#open-name').textContent = costumeName(prize);
+    $('#open-note').textContent = dupe ? `Already had one! Sold the spare for ${r.refund} coins.` : COSTUMES[prize].blurb;
+    $('#open-btns').hidden = false;
+    $('#open-wear').hidden = world.skin === prize;
+    $('#open-ok').focus();
+  }, SCENE_REDUCED ? 0 : 950);
 });
+const closeOpening = () => { $('#opening').hidden = true; };
+$('#open-ok').addEventListener('click', closeOpening);
+$('#open-wear').addEventListener('click', () => { wear(prize); closeOpening(); });
 const openShop = () => { renderShop(); show('shop'); };
-$('#open-shop').addEventListener('click', openShop);
-$('#open-shop2').addEventListener('click', openShop);
-$('#shop-back').addEventListener('click', home);
+const openLocker = () => { renderLocker(); show('locker'); };
+['#open-shop', '#open-shop2', '#to-shop'].forEach(s => $(s).addEventListener('click', openShop));
+['#open-locker', '#open-locker2', '#to-locker'].forEach(s => $(s).addEventListener('click', openLocker));
+['#shop-back', '#locker-back'].forEach(s => $(s).addEventListener('click', home));
 
 $('#start-daily').addEventListener('click', () => startDig('daily'));
 $('#start-practice').addEventListener('click', () => startDig('endless'));
