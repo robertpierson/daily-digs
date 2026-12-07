@@ -1,6 +1,11 @@
 // Daily Digs UI. Scene in scene.js, logic in logic.js, AI judge in judge.js, prompts in prompts.js.
 const $ = s => document.querySelector(s);
-const TIME = 30; // seconds per prompt; the clock pauses while the judge thinks
+// Difficulty = seconds per prompt (the clock pauses while the judge thinks). Less time pays more coins.
+const DIFFS = {
+  chill: { name: 'Chill', time: 45, mult: 1 }, normal: { name: 'Normal', time: 30, mult: 1 },
+  hard: { name: 'Hard', time: 20, mult: 1.5 }, frantic: { name: 'Frantic', time: 12, mult: 2 },
+};
+let TIME = 30;
 const TODAY = dateKey();
 const DAY = dayNumber(TODAY);
 const URL_SHARE = location.origin + location.pathname;
@@ -9,6 +14,7 @@ const URL_SHARE = location.origin + location.pathname;
 const SKEY = 'daily-digs:v1';
 const store = (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || { days: {} }; } catch { return { days: {} }; } })();
 const save = () => { try { localStorage.setItem(SKEY, JSON.stringify(store)); } catch {} };
+if (!DIFFS[store.diff]) store.diff = 'normal';
 
 function stats() {
   const keys = Object.keys(store.days);
@@ -62,9 +68,10 @@ function wakeJudge() {
 }
 const seed = () => (Math.random() * 1e9) | 0;
 // prompts: daily = same 7 for everyone, endless = whole pool shuffled, pack/party = 7 given
-function startDig(m, list) {
+function startDig(m, list, partyTime) {
   wakeJudge();
   mode = m;
+  TIME = partyTime || DIFFS[store.diff].time;
   qs = m === 'daily' ? dailyIndices(DAY, PROMPTS.length).map(i => PROMPTS[i])
     : m === 'endless' ? shuffled(PROMPTS.length, seed()).map(i => PROMPTS[i]) : list;
   idx = 0; results = []; depth = 0; shovels = SHOVELS;
@@ -186,7 +193,7 @@ function end() {
   const total = results.reduce((s, r) => s + r.m, 0);
   if (mode === 'daily') { store.days[TODAY] = { total, results }; store.bestStreak = Math.max(store.bestStreak || 0, stats().streak); }
   if (mode === 'endless') store.endlessBest = Math.max(store.endlessBest || 0, total);
-  const earned = coinsFor(results, mode === 'daily');
+  const earned = Math.round(coinsFor(results, mode === 'daily') * (mode === 'party' ? 1 : DIFFS[store.diff].mult));
   store.coins += earned;
   save();
   showEnd(total, results, mode);
@@ -488,7 +495,7 @@ function guestGot(d) {
   if (d.t === 'start' && Array.isArray(d.prompts) && d.prompts.length) {
     if (!$('#play').hidden) return toast('Your party started a dig. Finish this one, then catch the next!');
     $('#opening').hidden = true;
-    startDig('party', d.prompts.slice(0, PER_DAY).map(q => String(q).slice(0, 80)));
+    startDig('party', d.prompts.slice(0, PER_DAY).map(q => String(q).slice(0, 80)), Math.max(8, Math.min(60, +d.time || 30)));
   }
 }
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -543,8 +550,9 @@ function startParty() {
   const list = pick === 'mix' ? shuffled(PROMPTS.length, seed()).slice(0, PER_DAY).map(i => PROMPTS[i])
     : shuffled(PACKS[pick].prompts.length, seed()).slice(0, PER_DAY).map(i => PACKS[pick].prompts[i]);
   party.members.forEach(m => Object.assign(m, { total: 0, n: 0, done: false }));
-  party.conns.forEach(c => c.open && c.send({ t: 'start', prompts: list }));
-  startDig('party', list);
+  const time = DIFFS[store.diff].time;
+  party.conns.forEach(c => c.open && c.send({ t: 'start', prompts: list, time }));
+  startDig('party', list, time);
 }
 const sorted = () => [...party.members].sort((a, b) => b.total - a.total);
 function renderBoard() {
@@ -561,6 +569,7 @@ function renderParty() {
   document.querySelectorAll('#party-members canvas').forEach(c => paintCostume(c, c.dataset.c));
   $('#party-pick-wrap').hidden = $('#party-start').hidden = !party.host;
   $('#party-wait').hidden = party.host;
+  $('#party-start').textContent = `Start the party dig (${DIFFS[store.diff].name}, ${DIFFS[store.diff].time}s)`;
   world.crew = party.members.filter(m => m.id !== party.me).map(m => m.skin).slice(0, 6);
   renderBoard();
 }
@@ -579,6 +588,13 @@ const TABS = {
 const openTab = id => TABS[id]();
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) openTab(b.dataset.tab); });
 
+function renderDiff() {
+  $('#diff').innerHTML = Object.entries(DIFFS).map(([id, d]) =>
+    `<button type="button" data-diff="${id}" class="${store.diff === id ? 'on' : ''}" aria-pressed="${store.diff === id}"><b>${d.name}</b><small>${d.time}s${d.mult > 1 ? ` · ${d.mult}x` : ''}</small></button>`).join('');
+  $('#time').textContent = DIFFS[store.diff].time;
+}
+$('#diff').addEventListener('click', e => { const b = e.target.closest('[data-diff]'); if (b) { store.diff = b.dataset.diff; save(); renderDiff(); } });
+renderDiff();
 $('#start-daily').addEventListener('click', () => startDig('daily'));
 $('#start-practice').addEventListener('click', () => startDig('endless'));
 $('#home-btn').addEventListener('click', home);

@@ -207,6 +207,14 @@ footer {
 footer a { color: inherit; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
+/* difficulty picker */
+.diff { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 12px; }
+.diff button { display: grid; gap: 1px; padding: 7px 2px 6px; border: 0; cursor: pointer; font: inherit; color: var(--muted); background: rgba(0, 0, 0, 0.3); }
+.diff b { font-family: 'Pixelify Sans', monospace; font-size: 15px; font-weight: 600; }
+.diff small { font-size: 11px; }
+.diff button.on { background: var(--wood-hi); color: var(--ink); box-shadow: inset 0 0 0 2px var(--gold); }
+.diff button.on b { color: var(--gold); }
+.diff button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 /* lobby tabs */
 .tabs { pointer-events: auto; display: flex; width: 100%; max-width: 480px; margin-bottom: 8px; gap: 4px; }
 .tabs button { flex: 1; position: relative; padding: 9px 2px 7px; border: 0; cursor: pointer; background: var(--wood-lo); color: var(--muted);

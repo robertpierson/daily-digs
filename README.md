@@ -6,7 +6,7 @@ A free, open-source, ad-free daily word game. Your groundhog saw its shadow, so 
 
 ## How to play
 
-- **7 prompts a day, 30 seconds each (the clock pauses while the judge thinks)**: "Name a fruit", "Name something with stripes"...
+- **7 prompts a day**. Pick a speed: *Chill* 45 s, *Normal* 30 s, *Hard* 20 s (1.5x coins) or *Frantic* 12 s (2x coins). The clock pauses while the judge thinks. Prompts like "Name a fruit", "Name something with stripes"...
 - Say what everybody says and you barely scratch the dirt. Say something rare and you dig deep.
 - Every answer gets a rank: *Common as dirt*, *Groundhog approved*, *Deep dig*, *Burrow legend*, and the rarest, **One in a groundhogillion**.
 - **Endless burrow**: prompts never stop. Run out of time three times and you're out of shovels.
