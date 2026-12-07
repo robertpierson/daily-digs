@@ -70,11 +70,14 @@ function bakeSprite(rows, recolor, pal = PAL) {
 }
 const IMG = Object.fromEntries(Object.entries(SPR).map(([k, v]) => [k, bakeSprite(v)]));
 // blink: happy closed eyes (^ ^): eye rows go to fur, the lowest eye row becomes a dark line
-const blinkRows = rows => {
+// side: 0 both eyes, 1 only the eye on the viewer's right (a wink)
+const onSide = (x, w, side) => !side || x >= w / 2;
+const blinkRows = (rows, side) => {
   const eyes = rows.map((r, i) => (/[ez]/.test(r) ? i : -1)).filter(i => i >= 0), last = eyes[eyes.length - 1];
-  return rows.map((r, i) => (i === last ? r.replace(/[ez]/g, 'K') : eyes.includes(i) ? r.replace(/[ez]/g, 'f') : r));
+  return rows.map((r, i) => !eyes.includes(i) ? r : [...r].map((ch, x) => (!/[ez]/.test(ch) || !onSide(x, r.length, side) ? ch : i === last ? 'K' : 'f')).join(''));
 };
 IMG.sitBlink = bakeSprite(blinkRows(SPR.sit));
+IMG.sitWink = bakeSprite(blinkRows(SPR.sit, 1));
 IMG.shadow = bakeSprite(SPR.sit, 'rgba(40,52,90,0.28)');
 
 // ---------- digging frames + costumes ----------
@@ -87,16 +90,16 @@ const NO_PAWS = SPR.sit.map((r, i) => (i >= 13 && i <= 16 ? SPR.sit[12] : r));
 const PAW = ['.KK.', 'KqqK', 'KqqK', '.KK.'];
 IMG.digA = bakeSprite(stampRows(stampRows(NO_PAWS, PAW, 0, 10), PAW, 18, 10)); // paws up
 IMG.digB = bakeSprite(stampRows(stampRows(NO_PAWS, PAW, 2, 16), PAW, 16, 16)); // paws scooping low
-IMG.sit.hb = IMG.sitBlink.hb = IMG.digA.hb = IMG.digB.hb = 14;
+IMG.sit.hb = IMG.sitBlink.hb = IMG.sitWink.hb =IMG.digA.hb = IMG.digB.hb = 14;
 
 // Costume art lives in costumes.js (made by tools/costumes.py). The buck teeth always poke out.
-function bakeArt(a, blink) {
+function bakeArt(a, blink, side) {
   let rows = a.rows;
   if (blink) { // close the eyes: everything but the bottom row of each eye becomes face
     const eye = Object.keys(a.pal).find(k => a.pal[k] === a.eyeColor);
     rows = rows.map((r, y) => [...r].map((ch, x) => {
       const below = (rows[y + 1] || '')[x];
-      if ((ch === eye || a.pal[ch] === '#ffffff') && below === eye) {
+      if ((ch === eye || a.pal[ch] === '#ffffff') && below === eye && onSide(x, r.length, side)) {
         const n = [r[x - 1], r[x + 1], r[x - 2], r[x + 2]].find(c => c && c !== eye && a.pal[c] !== '#ffffff');
         return n || ch;
       }
@@ -112,7 +115,7 @@ function skinImgs(skin) {
   const a = typeof COSTUME_ART !== 'undefined' && COSTUME_ART[skin];
   if (!a) return IMG;
   const e = { ...a.sit, eyeColor: a.eye };
-  return skinCache[skin] ||= { sit: bakeArt(a.sit), sitBlink: bakeArt(e, true), digA: bakeArt(a.digA), digB: bakeArt(a.digB), costume: true };
+  return skinCache[skin] ||= { sit: bakeArt(a.sit), sitBlink: bakeArt(e, true), sitWink: bakeArt(e, true, 1), digA: bakeArt(a.digA), digB: bakeArt(a.digB), costume: true };
 }
 
 // tap animations: every costume moves its own way and pops its own emote
@@ -350,9 +353,12 @@ function drawGroundhog(gx, gy, digging) {
   const boop = world.boop = Math.max(0, world.boop - world.dt * 1.1);
   const peek = world.peek = Math.max(0, world.peek - world.dt); // seconds, any refresh rate
   const look = skinImgs(world.skin), [anim, emote] = POKES[world.skin] || POKES.groundhog;
-  const blink = boop > 0 || (world.t % 4) > 3.85;
+  // blink every 4 s; every third time it's a slow wink instead
+  const ph = world.t % 4, winkTurn = Math.floor(world.t / 4) % 3 === 2;
+  const wink = boop <= 0 && winkTurn && ph > 3.4;
+  const blink = boop > 0 || (!winkTurn && ph > 3.85);
   const f = world.started && digging ? Math.floor(world.t * 10) % 2 : -1;
-  const img = f < 0 ? (blink ? look.sitBlink : look.sit) : f ? look.digA : look.digB;
+  const img = f < 0 ? (wink ? look.sitWink : blink ? look.sitBlink : look.sit) : f ? look.digA : look.digB;
   const w = img.width, h = img.height;
   // feet: on the snow, or near the bottom of the tunnel
   const fy = world.started ? gy + 10 + (f > 0 ? 1 : 0) : SURFACE - 2;

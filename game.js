@@ -11,7 +11,9 @@ const DAY = dayNumber(TODAY);
 const URL_SHARE = location.origin + location.pathname;
 
 // ---------- storage ----------
-const SKEY = 'daily-digs:v1';
+// /admin opens a sandbox (?admin) with its own save, so testing never touches real progress
+const ADMIN = new URLSearchParams(location.search).has('admin');
+const SKEY = ADMIN ? 'daily-digs:admin' : 'daily-digs:v1';
 const store = (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || { days: {} }; } catch { return { days: {} }; } })();
 const save = () => { try { localStorage.setItem(SKEY, JSON.stringify(store)); } catch {} };
 if (!DIFFS[store.diff]) store.diff = 'normal';
@@ -597,5 +599,32 @@ renderDiff();
 $('#start-daily').addEventListener('click', () => startDig('daily'));
 $('#start-practice').addEventListener('click', () => startDig('endless'));
 $('#home-btn').addEventListener('click', home);
+
+// ---------- admin sandbox: free coins, every costume, full pass, replay the daily ----------
+if (ADMIN) {
+  if (!store.admin) { store.admin = 1; store.coins = 99999; save(); }
+  const panel = document.createElement('details');
+  panel.id = 'admin';
+  panel.innerHTML = `<summary>Admin sandbox</summary><p>Separate save. Your real progress is untouched.</p>
+    <button type="button" data-a="coins">+10,000 coins</button><button type="button" data-a="all">Unlock every costume</button>
+    <button type="button" data-a="none">Empty the locker</button><button type="button" data-a="pass">Pass: 30-day streak</button>
+    <button type="button" data-a="replay">Replay today's dig</button><button type="button" data-a="wipe">Wipe sandbox</button>`;
+  document.body.appendChild(panel);
+  const ACT = {
+    coins: () => { store.coins += 10000; },
+    all: () => { Object.keys(COSTUMES).forEach(id => { if (id !== 'groundhog') store.locker[id] ||= 1; }); },
+    none: () => { store.locker = {}; world.skin = store.skin = 'groundhog'; },
+    pass: () => { store.bestStreak = 30; store.claimed = []; },
+    replay: () => { delete store.days[TODAY]; },
+  };
+  panel.addEventListener('click', e => {
+    const a = e.target.dataset.a;
+    if (a === 'wipe') { localStorage.removeItem(SKEY); return location.reload(); }
+    if (!ACT[a]) return;
+    ACT[a](); save();
+    toast(e.target.textContent);
+    if (document.body.dataset.view !== 'play') openTab(a === 'replay' ? 'home' : document.querySelector('#tabs .on')?.dataset.tab || 'home');
+  });
+}
 
 home();
