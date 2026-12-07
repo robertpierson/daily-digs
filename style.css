@@ -97,7 +97,10 @@ input::placeholder { color: rgba(255, 246, 232, 0.4); }
 
 .final { font-size: 56px; color: var(--gold); line-height: 1; margin-top: 4px; }
 .final b { font-variant-numeric: tabular-nums; }
-.grid { font-size: 28px; letter-spacing: 4px; margin: 6px 0; }
+.grid { display: flex; gap: 6px; align-items: flex-start; height: 56px; margin: 8px 0 4px; }
+.grid span { flex: 1; border-radius: 0 0 8px 8px; background: #3a2a1e; }
+.grid .t1 { background: #8a5a2e; } .grid .t2 { background: #b8743a; } .grid .t3 { background: #d9a441; }
+.grid .t4 { background: #f4c95d; } .grid .t5 { background: #ffe9a8; box-shadow: 0 0 10px #ffd86b; }
 .recap { list-style: none; padding: 0; margin: 0 0 6px; font-size: 15px; }
 .recap li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
 .recap span { color: var(--muted); }

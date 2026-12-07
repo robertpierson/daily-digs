@@ -363,7 +363,7 @@ function finish(r) {
 
   const t = tier(m);
   $('#gain').textContent = r ? `+${m.toLocaleString()} m` : 'Time!';
-  $('#gain-label').textContent = r ? `${t.emoji} ${t.label}` : '0 m this round';
+  $('#gain-label').textContent = r ? t.label : '0 m this round';
   $('#your').innerHTML = r ? `You said <b>${esc(r.display)}</b>` : 'The clock ran out.';
   const common = p.answers.slice(0, 3).map(a => `<b>${esc(a.display)}</b>`).join(', ');
   const rare = p.answers[p.answers.length - 1].display;
@@ -371,7 +371,7 @@ function finish(r) {
   feedback('');
   $('#answer-form').hidden = true; $('#reveal').hidden = false;
   const next = $('#next');
-  next.textContent = idx < PER_DAY - 1 ? 'Keep digging ⛏' : 'See how deep you got';
+  next.textContent = idx < PER_DAY - 1 ? 'Keep digging' : 'See how deep you got';
   next.disabled = true; setTimeout(() => { next.disabled = false; next.focus(); }, 450);
 }
 
@@ -387,8 +387,9 @@ function showEnd(total, res, daily) {
   show('end');
   $('#end-title').textContent = daily ? `Daily Digs #${DAY}` : 'Practice dig';
   $('#final-depth').textContent = total.toLocaleString();
-  $('#final-layer').textContent = total >= 7000 ? 'You reached the core! 🌋' : `Reached the ${layerAt(Math.max(1, total)).name}`;
-  $('#grid').textContent = res.map(r => tier(r.m).emoji).join('');
+  $('#final-layer').textContent = total >= 7000 ? 'You reached the core!' : `Reached the ${layerAt(Math.max(1, total)).name}`;
+  $('#grid').innerHTML = res.map(r =>
+    `<span class="t${tier(r.m).level}" style="height:${8 + r.m / 25}px" title="${r.m} m"></span>`).join('');
   $('#recap').innerHTML = res.map(r =>
     `<li><span>${esc(r.q)}</span>${r.a ? `<b>${esc(r.a)}</b>` : '—'} <span>${r.m} m</span></li>`).join('');
   $('#share').hidden = !daily;
@@ -398,7 +399,7 @@ function showEnd(total, res, daily) {
 }
 
 async function share(total, res) {
-  const text = `Daily Digs #${DAY} ⛏ ${total.toLocaleString()} m\n${res.map(r => tier(r.m).emoji).join('')}\n${URL_SHARE}`;
+  const text = `Daily Digs #${DAY}: dug ${total.toLocaleString()} m\n${res.map(r => r.m).join(' / ')}\n${URL_SHARE}`;
   try {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ text });
     else { await navigator.clipboard.writeText(text); toast('Copied to clipboard!'); }

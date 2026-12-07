@@ -1,4 +1,4 @@
-# Daily Digs ⛏
+# Daily Digs
 
 A free, open-source, ad-free daily word game about a groundhog digging toward the center of the earth.
 

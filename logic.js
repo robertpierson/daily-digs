@@ -108,13 +108,14 @@ function meters(rank, n) {
   return Math.round(50 + (MAX_M - 50) * Math.pow(frac, 0.85));
 }
 
+// How rare a dig was. Top tier: one in a groundhog.
 function tier(m) {
-  if (!m) return { emoji: '⬛', label: 'No dig' };
-  if (m < 250) return { emoji: '🟫', label: 'Super common' };
-  if (m < 500) return { emoji: '🟧', label: 'Common' };
-  if (m < 750) return { emoji: '🟨', label: 'Uncommon' };
-  if (m < 900) return { emoji: '🟩', label: 'Rare!' };
-  return { emoji: '💎', label: 'Ultra rare!!' };
+  if (!m) return { level: 0, label: 'Not a scratch' };
+  if (m < 250) return { level: 1, label: 'One in a handful' };
+  if (m < 500) return { level: 2, label: 'One in a hundred' };
+  if (m < 750) return { level: 3, label: 'One in a thousand' };
+  if (m < 900) return { level: 4, label: 'One in a million' };
+  return { level: 5, label: 'One in a groundhog' };
 }
 
 if (typeof module !== 'undefined')
