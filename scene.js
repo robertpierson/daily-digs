@@ -172,8 +172,8 @@ const PX = 0.25;      // art px per meter
 const SURFACE = 150;  // art y of the ground
 const wy = m => SURFACE + Math.round(m * PX);
 const pathX = m => {
-  const amp = Math.min(AW * 0.2, 40);
-  const cx = innerWidth >= 900 ? AW * 0.66 : AW / 2; // wide screens: UI panel sits left
+  // wide screens: centered between the card and the right edge (world.lane, set by game.js)
+  const cx = world.lane ? world.lane.c : AW / 2, amp = world.lane ? Math.min(world.lane.w * 0.05, 12) : Math.min(AW * 0.18, 40); // wide: stay near the middle
   return Math.round(cx + Math.sin(m / 190) * amp + Math.sin(m / 57 + 1) * amp * 0.25);
 };
 const hash = (a, b = 0) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -232,10 +232,9 @@ function drawSky(top) {
   }
   // pale winter sun
   const sx = Math.round(AW * 0.22), sy = SURFACE - 95;
-  for (let r = 11; r >= 0; r--) {
-    const w = Math.round(Math.sqrt(121 - r * r));
-    rect(r > 9 ? '#ffe3a1' : '#fff1c9', sx - w, sy - r, w * 2, 1); rect(r > 9 ? '#ffe3a1' : '#fff1c9', sx - w, sy + r, w * 2, 1);
-  }
+  const disc = (R, col) => { for (let r = -R; r <= R; r++) { const w = Math.round(Math.sqrt(R * R - r * r)); rect(col, sx - w, sy + r, w * 2, 1); } };
+  disc(15, 'rgba(255,241,201,0.18)'); disc(13, 'rgba(255,241,201,0.25)'); // soft glow
+  disc(11, '#ffe3a1'); disc(10, '#fff1c9'); // rim all the way round, then the face
   // hills
   for (let x = 0; x < AW; x++) {
     const far = Math.round(SURFACE - 26 - Math.sin(x / 31) * 9 - Math.sin(x / 13) * 2);
@@ -485,6 +484,14 @@ function frame(now) {
     const hop = Math.sin(world.t * 3 + i * 1.7) > 0.8 ? 1 : 0;
     ctx.drawImage(img, cx - (img.width >> 1), SURFACE - 2 - img.height - hop);
   });
+  // party: friends dig right beside you (their real depths are on the map at the right edge)
+  if (world.started) for (const f of world.friends || []) {
+    f.shown = (f.shown ?? f.m ?? 0) + ((f.m || 0) - (f.shown ?? f.m ?? 0)) * Math.min(1, dt * 2);
+    const fx = gx + f.off, img = skinImgs(f.skin), busy = f.shown < f.m - 1;
+    const fr = busy ? (Math.floor(world.t * 10 + f.off) % 2 ? img.digA : img.digB) : img.sit;
+    for (const [dy, w] of HOLE) rect('#140c07', fx - w, gy + dy, w * 2 + 1, 1); // their own little burrow
+    ctx.drawImage(fr, fx - (fr.width >> 1), gy + 10 - fr.height);
+  }
   drawGroundhog(gx, gy, digging);
   for (const p of world.particles) {
     const x = Math.round(p.x + (p.rel ? gx : 0)), y = Math.round(p.y + (p.rel ? gy : 0));

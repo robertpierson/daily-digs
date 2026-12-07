@@ -51,7 +51,7 @@ function show(id) {
   // phones: menu pages sit up top with the groundhog below; play keeps the card at the bottom
   world.view = document.body.dataset.view = id === 'play' ? 'play' : ['packs', 'party', 'locker', 'shop', 'pass'].includes(id) ? 'top' : 'lobby';
   const tab = id === 'end' ? 'home' : id;
-  toSurface();
+  toSurface(); layoutLane(); renderMap();
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
 }
 $('#daynum').textContent = `#${DAY}`;
@@ -867,7 +867,43 @@ function startParty() {
   startDig('party', list, time);
 }
 const sorted = () => [...party.members].sort((a, b) => b.total - a.total);
+// ---------- layout: on wide screens the groundhog digs in the middle of the space right of the card ----------
+function layoutLane() {
+  if (innerWidth < 900) { world.lane = null; return; }
+  const c = [...document.querySelectorAll('main .card')].find(e => !e.hidden);
+  if (!c) return; // nothing showing (climbing out): keep the lane where it is
+  const right = c.getBoundingClientRect().right;
+  world.lane = { c: Math.round((right + innerWidth) / 2 / S), w: (innerWidth - right) / S };
+}
+addEventListener('resize', () => { layoutLane(); renderMap(); });
+
+// ---------- party map: everyone's depth on a strip at the right edge, and friends digging beside you ----------
+function renderMap() {
+  const el = $('#party-map'), on = mode === 'party' && !!party.peer && (!$('#play').hidden || !$('#end').hidden);
+  el.hidden = !on;
+  if (!on) { world.friends = []; return; }
+  const ms = party.members.map(m => ({ ...m, total: m.id === party.me ? depth : m.total }));
+  const max = Math.max(1000, Math.ceil((Math.max(...ms.map(m => m.total)) * 1.15) / 500) * 500);
+  $('#map-max').textContent = `${max.toLocaleString()} m`;
+  // the strip wears the layers you'd dig through
+  const stops = [], from = [0, ...LAYERS.map(l => l.to)];
+  LAYERS.forEach((l, i) => { const a = Math.min(100, (from[i] / max) * 100), b = Math.min(100, (l.to / max) * 100); if (a < 100) stops.push(`${l.c[0]} ${a}%`, `${l.c[0]} ${b}%`); });
+  el.querySelector('.track').style.background = `linear-gradient(${stops.join(',')})`;
+  // pins, pushed apart so names don't overlap
+  const H = el.clientHeight || 400; let last = -99;
+  $('#map-pins').innerHTML = [...ms].sort((a, b) => a.total - b.total).map(m => {
+    const y = Math.max((m.total / max) * H, last + 30); last = y;
+    return `<div class="pin${m.id === party.me ? ' me' : ''}" style="top:${y}px"><canvas data-c="${m.skin}"></canvas><span>${esc(m.name)} · ${m.total.toLocaleString()} m</span></div>`;
+  }).join('');
+  el.querySelectorAll('canvas').forEach(c => paintCostume(c, c.dataset.c));
+  // friends in tunnels next to yours, as many as fit beside you on screen
+  const lane = world.lane || { c: AW / 2, w: AW }, amp = world.lane ? Math.min(lane.w * 0.05, 12) : Math.min(AW * 0.18, 40), old = world.friends || [];
+  world.friends = ms.filter(m => m.id !== party.me).slice(0, 6).map((m, i) => ({
+    id: m.id, skin: m.skin, m: m.total, shown: old.find(f => f.id === m.id)?.shown, off: (i % 2 ? 1 : -1) * (34 + (i >> 1) * 30),
+  })).filter(f => Math.abs(f.off) + amp + 16 < lane.w / 2); // only as many as fit beside you
+}
 function renderBoard() {
+  renderMap();
   const html = sorted().map((m, i) => `<li class="${m.id === party.me ? 'me' : ''}"><span>${i + 1}. ${esc(m.name)}</span><b>${m.total.toLocaleString()} m</b><small>${m.done ? 'done' : `${m.n}/${PER_DAY}`}</small></li>`).join('');
   $('#party-board').innerHTML = $('#party-results').innerHTML = html;
 }
