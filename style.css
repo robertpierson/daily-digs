@@ -315,3 +315,7 @@ select { font: inherit; font-size: 17px; color: var(--ink); background: var(--wo
 #admin p { margin: 4px 0; opacity: 0.8; }
 #admin button.on { background: linear-gradient(90deg, #ff5ad1, #ffd36b, #7fffd4, #5fd0ff); }
 #admin button { display: block; width: 100%; margin: 4px 0; padding: 6px; border: 0; border-radius: 6px; background: var(--gold); color: #2a1a0c; font: inherit; font-weight: 800; cursor: pointer; }
+
+/* calm mode toggle (shop warning + footer) */
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--gold); text-decoration: underline; cursor: pointer; }
+.warn { border-left: 3px solid var(--gold); padding-left: 8px; }

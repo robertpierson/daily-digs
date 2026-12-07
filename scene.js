@@ -1,7 +1,8 @@
 // Daily Digs pixel-art scene: snowy surface, strata, tunnel, groundhog.
 // Everything is drawn at low resolution (1 art pixel = S screen pixels) and scaled up crisp.
 
-const SCENE_REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Calm mode: no flashing, shaking or big effects. On if the device asks for reduced motion, or the player turns it on.
+let SCENE_REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches || (() => { try { return localStorage.getItem('daily-digs:calm') === '1'; } catch { return false; } })();
 
 // ---------- palette + sprites ----------
 const PAL = {

@@ -46,6 +46,10 @@ The AI runs on your device. The only thing sent anywhere is your answer word, to
 
 Parties connect players directly (WebRTC through [PeerJS](https://peerjs.com)). PeerJS's free public server only introduces players to each other. What gets shared with your party: your name, costume and scores.
 
+## Flashing lights
+
+Rare box openings flash, shake and fill the screen with color, and the shop says so up front. Everything that flickers stays under three flashes a second (the WCAG 2.3.1 limit for seizure safety): the screen pulse is under 2 Hz, fireworks burst at most three times a second, and each opening has one soft flash. **Calm mode** (in the shop and the page footer) turns off flashing, shaking and screen effects; it's on automatically if your device asks for reduced motion.
+
 ## Run locally
 
 No build step. Any static server works:
