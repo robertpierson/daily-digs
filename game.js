@@ -438,10 +438,13 @@ function wear(id) {
 $('#sell-spares').addEventListener('click', sellSpares);
 $('#locker-grid').addEventListener('click', e => { const b = e.target.closest('[data-wear]'); if (b && !b.disabled) { wear(b.dataset.wear); renderLocker(); } });
 
-let prize = null;
-$('#boxes').addEventListener('click', e => {
-  const id = e.target.dataset.open, box = BOXES.find(b => b.id === id);
+let prize = null, lastBox = null;
+$('#boxes').addEventListener('click', e => openBox(BOXES.find(b => b.id === e.target.dataset.open)));
+// "Open another" right from the reveal, so you can chain boxes (tap the chest to skip the rattle)
+$('#open-again').addEventListener('click', () => openBox(lastBox));
+function openBox(box) {
   if (!box || store.coins < box.cost) return;
+  lastBox = box;
   store.coins -= box.cost;
   let roll = Math.random();
   prize = odds(box).find(([, p]) => (roll -= p) < 0)?.[0] || box.items[0];
@@ -458,11 +461,14 @@ $('#boxes').addEventListener('click', e => {
   $('#open-name').textContent = costumeName(prize);
   $('#open-note').textContent = dupe ? `A spare! You have ${store.locker[prize]}. Sell spares in the Locker for ${r.sell} coins each.` : COSTUMES[prize].blurb;
   $('#open-wear').hidden = world.skin === prize;
+  const again = $('#open-again');
+  again.textContent = store.coins >= box.cost ? `Open another (${box.cost} coins)` : `Not enough coins for another (${box.cost})`;
+  again.disabled = store.coins < box.cost;
   playOpening(box, prize, () => {
     card.classList.remove('wait'); card.classList.add('shown');
-    $('#open-ok').focus();
+    (again.disabled ? $('#open-ok') : again).focus();
   });
-});
+}
 
 // The show: the chest drops in and rattles harder and harder while light leaks out of the lid
 // (white at first, then the prize's rarity color: a tell), the lid blows off, the costume pops out.
