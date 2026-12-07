@@ -200,7 +200,7 @@ const TILES = LAYERS.map((l, i) => {
   return ctx.createPattern(c, 'repeat');
 });
 
-const world = { view: 'lobby', crew: [], skin: 'groundhog', peek: 0, boop: 0, hog: null, shown: 0, target: 0, started: false, cam: 0, particles: [], t: 0, onLayer: null, lastLayer: null };
+const world = { view: 'lobby', crew: [], emotes: [], skin: 'groundhog', peek: 0, boop: 0, hog: null, shown: 0, target: 0, started: false, cam: 0, particles: [], t: 0, onLayer: null, lastLayer: null };
 // confetti of rank-colored dirt around the groundhog (rare answers)
 function burst(color, n) {
   if (SCENE_REDUCED || !world.hog) return;
@@ -382,20 +382,26 @@ function drawGroundhog(gx, gy, digging) {
   } else ctx.drawImage(img, -(w >> 1), -h);
   ctx.restore();
   if (peek > 0 && look.costume && world.started && Math.floor(peek * 4) % 2) { rect('#ffffff', gx + 15, y - 6, 1, 4); rect('#ffffff', gx + 15, y - 1, 1, 1); }
-  if (boop > 0) {
-    const e = IMG[emote] || IMG.heart;
-    ctx.globalAlpha = Math.min(1, boop * 2);
-    ctx.drawImage(e, gx - (e.width >> 1) + Math.round(Math.sin(boop * 12) * 2), y - 8 - Math.round((1 - boop) * 14));
-    ctx.globalAlpha = 1;
+  // every tap sends up its own emote, so fast taps stack a whole column of hearts
+  const e = IMG[emote] || IMG.heart;
+  world.emotes = world.emotes.filter(m => (m.age += world.dt) < 1.4);
+  for (const m of world.emotes) {
+    ctx.globalAlpha = m.age > 1 ? (1.4 - m.age) / 0.4 : 1;
+    ctx.drawImage(e, gx - (e.width >> 1) + m.dx + Math.round(Math.sin(m.age * 6 + m.ph) * 2), y - 8 - Math.round(m.age * 26));
   }
+  ctx.globalAlpha = 1;
   world.hog = { x, y, w, h };
 }
 
 // tap the groundhog to boop it
 cv.addEventListener('pointerdown', e => {
   const h = world.hog, ax = e.clientX / S, ay = e.clientY / S + Math.round(world.cam);
-  if (h && ax >= h.x - 3 && ax <= h.x + h.w + 3 && ay >= h.y - 3 && ay <= h.y + h.h + 3) world.boop = 1;
+  if (h && ax >= h.x - 3 && ax <= h.x + h.w + 3 && ay >= h.y - 3 && ay <= h.y + h.h + 3) poke();
 });
+function poke() {
+  world.boop = 1;
+  if (world.emotes.length < 24) world.emotes.push({ age: 0, dx: Math.round((Math.random() - 0.5) * 12), ph: Math.random() * 6 });
+}
 
 function drawRuler(top, bot) {
   for (let d = 250; wy(d) < bot; d += 250) {

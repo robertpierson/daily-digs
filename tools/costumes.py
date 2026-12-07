@@ -7,7 +7,7 @@ buck teeth always poke out under the costume's muzzle: it's a groundhog in a sui
     python tools/costumes.py            -> writes costumes.js
     python tools/costumes.py --preview  -> also writes costumes-preview.png (needs Pillow)
 """
-import json, math, sys, os
+import json, math, random, sys, os
 
 OY = 7  # headroom above the head for tall ears / horns; trimmed afterwards
 
@@ -320,10 +320,17 @@ def front(sp, pose=0):
         s.paint(lambda X, Y: o + 12.5 < Y < o + 18.5 and abs(X - cx) > 3, be, over={c, sh, li})
     if sp.get('mask'):
         s.paint(lambda X, Y: abs(Y - (o + 11)) < 1.6 + abs(X - cx) * 0.12 and 3.5 < abs(X - cx) < 8.2 or abs(X - cx) < 0.6 and o + 6 < Y < o + 11, sp['mask'], over={c, sh, li})
-    if sp.get('spot'):  # chunky spots on the head
-        for (x, y) in ((cx - 7, o + 6), (cx + 6, o + 6), (cx - 1, o + 3.5), (cx - 4, o + 4), (cx + 3, o + 4), (cx - 8, o + 10), (cx + 7, o + 10)):
-            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
-                if s.get(int(x) + dx, int(y) + dy) in (c, sh, li):
+    if sp.get('spot'):  # scattered spots on the head: random sizes and places, never a neat pattern
+        rnd = random.Random(11)
+        shapes = [((0, 0),), ((0, 0), (1, 0)), ((0, 0), (0, 1)), ((0, 0), (1, 0), (0, 1), (1, 1)), ((0, 0), (1, 0), (1, 1)), ((0, 0), (1, 1))]
+        placed = []
+        while len(placed) < 9:
+            x, y = rnd.randint(cx - 9, cx + 8), rnd.randint(o + 3, o + 13)
+            if (y > o + 6 and abs(x - cx) < 8) or any(abs(x - a) + abs(y - b) < 4 for a, b in placed):
+                continue  # forehead and outer cheeks only: eyes and muzzle stay clear; spots stay apart
+            placed.append((x, y))
+            for dx, dy in rnd.choice(shapes):
+                if s.get(x + dx, y + dy) in (c, sh, li):
                     s.px(x + dx, y + dy, sp['spot'])
     if sp.get('ear') == 'horns' or sp.get('spikes'):
         s.px(cx, o + 2.2, sp['spikes']); s.px(cx - 1, o + 3, sp['spikes']); s.px(cx + 1, o + 3, sp['spikes'])

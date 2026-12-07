@@ -51,6 +51,7 @@ function show(id) {
   // phones: menu pages sit up top with the groundhog below; play keeps the card at the bottom
   world.view = document.body.dataset.view = id === 'play' ? 'play' : ['packs', 'party', 'locker', 'shop', 'pass'].includes(id) ? 'top' : 'lobby';
   const tab = id === 'end' ? 'home' : id;
+  toSurface();
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
 }
 $('#daynum').textContent = `#${DAY}`;
@@ -412,7 +413,7 @@ function renderLocker() {
 }
 function wear(id) {
   world.skin = store.skin = id; save();
-  world.boop = 1;
+  poke();
   partyMe({});
   toast(id === 'groundhog' ? 'Back to being a groundhog.' : `Now a totally real ${costumeName(id).toLowerCase()}.`);
 }
@@ -453,7 +454,7 @@ let openRaf;
 function playOpening(box, id, done) {
   const c = $('#open-stage'), x = c.getContext('2d'), { lid, body } = chestOf(box.id);
   const rr = COSTUMES[id].rarity, col = RARITY[rr].color, lvl = RANK.indexOf(rr), img = skinImgs(id).sit;
-  const DROP = 0.35, POP = DROP + 0.9 + lvl * 0.25, cx = ST_W / 2, bodyY = ST_H - 4 - body.height * Z;
+  const DROP = 0.18, POP = DROP + 0.45 + lvl * 0.13, cx = ST_W / 2, bodyY = ST_H - 4 - body.height * Z;
   const parts = [], still = SCENE_REDUCED;
   let t0 = performance.now() - (still ? (POP + 1) * 1000 : 0), last = performance.now(), landed = still, lidS = null, flash = 0, revealed = false;
   const burst = (n, speed, colors, y) => {
@@ -475,18 +476,18 @@ function playOpening(box, id, done) {
     else if (t < POP) {
       if (!landed) { landed = true; burst(14, 30, ['#c9b79a', '#8a7558'], ST_H - 5); }
       k = (t - DROP) / (POP - DROP);
-      ox = Math.round(Math.sin(t * (28 + k * 40)) * (0.6 + k * 2.6));
-      oy = Math.sin(t * (9 + k * 9)) > 0.75 - k * 0.4 ? -Math.round(1 + k * 3) : 0;
+      ox = Math.round(Math.sin(t * (50 + k * 70)) * (0.6 + k * 2.6));
+      oy = Math.sin(t * (18 + k * 18)) > 0.75 - k * 0.4 ? -Math.round(1 + k * 3) : 0;
       lift = Math.max(0, Math.round(k * 6 * (0.4 + 0.6 * Math.sin(t * 45))));
       if (Math.random() < k * 0.8) burst(1, 30, [k < 0.6 ? '#fff6d0' : col], bodyY + oy - 1);
     } else if (!lidS) {
-      lidS = { x: cx - CW, y: bodyY - LID_BASE * Z, vx: (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 20), vy: -120, rot: 0, vr: (Math.random() < 0.5 ? -1 : 1) * 7 };
+      lidS = { x: cx - CW, y: bodyY - LID_BASE * Z, vx: (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 20), vy: -170, rot: 0, vr: (Math.random() < 0.5 ? -1 : 1) * 12 };
       if (still) lidS.y = 999;
       flash = still ? 0 : 1;
       burst(40 + lvl * 15, 60 + lvl * 8, [col, '#ffffff', col], bodyY);
       if (lvl >= 3) burst(30, 80, ['#ffd36b', '#ff5ab4', '#6ab7ff', '#7fd67f'], bodyY);
     }
-    const open = t >= POP, ko = open ? Math.min(1, (t - POP) / 0.5) : 0;
+    const open = t >= POP, ko = open ? Math.min(1, (t - POP) / 0.25) : 0;
     const hx = cx;
     if (open) {
       // the costume springs up out of the chest, then bobs; light rays spin behind it
@@ -506,7 +507,7 @@ function playOpening(box, id, done) {
       if (lift) { x.fillStyle = k < 0.6 ? '#fff6d0' : col; x.fillRect(cx - 26 + ox, bodyY + oy - lift, 52, lift); }
       x.drawImage(lid, cx - CW + ox, bodyY + oy - LID_BASE * Z - lift, CW * Z, LID_H * Z);
     } else if (lidS.y < ST_H + 20) {
-      lidS.vy += 320 * dt; lidS.x += lidS.vx * dt; lidS.y += lidS.vy * dt; lidS.rot += lidS.vr * dt;
+      lidS.vy += 640 * dt; lidS.x += lidS.vx * dt; lidS.y += lidS.vy * dt; lidS.rot += lidS.vr * dt;
       x.save(); x.translate(lidS.x + CW, lidS.y + LID_BASE); x.rotate(lidS.rot); x.drawImage(lid, -CW, -LID_BASE, CW * Z, LID_H * Z); x.restore();
     }
     for (let i = parts.length - 1; i >= 0; i--) {
@@ -515,7 +516,7 @@ function playOpening(box, id, done) {
       p.vy += 110 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
       x.fillStyle = p.c; x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
     }
-    if (flash > 0) { x.fillStyle = `rgba(255,255,255,${flash})`; x.fillRect(0, 0, ST_W, ST_H); flash -= dt * 3; }
+    if (flash > 0) { x.fillStyle = `rgba(255,255,255,${flash})`; x.fillRect(0, 0, ST_W, ST_H); flash -= dt * 5; }
     if (ko >= 0.6 && !revealed) { revealed = true; done(); }
     if (!still || !revealed) openRaf = requestAnimationFrame(frame);
   };
@@ -753,7 +754,12 @@ function renderBoard() {
   const html = sorted().map((m, i) => `<li class="${m.id === party.me ? 'me' : ''}"><span>${i + 1}. ${esc(m.name)}</span><b>${m.total.toLocaleString()} m</b><small>${m.done ? 'done' : `${m.n}/${PER_DAY}`}</small></li>`).join('');
   $('#party-board').innerHTML = $('#party-results').innerHTML = html;
 }
+// in a party, the menus stand on the snow so you can see your squad around you
+function toSurface() {
+  if (party.peer && world.started && $('#play').hidden && $('#end').hidden) resetWorld(0, false);
+}
 function renderParty() {
+  toSurface();
   const inP = !!party.peer, lead = inP && party.leader === party.me, host = party.members[0]?.id;
   $('#party-dot').hidden = !inP;
   $('#party-out').hidden = inP; $('#party-in').hidden = !inP;

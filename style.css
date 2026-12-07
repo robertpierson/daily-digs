@@ -186,10 +186,10 @@ form { position: relative; }
 .open-card canvas { image-rendering: pixelated; display: block; margin: 8px auto; }
 #open-stage { width: 264px; max-width: 100%; height: auto; aspect-ratio: 88 / 104; cursor: pointer; }
 .open-card.wait :is(.label, h2, .hints, .duo) { visibility: hidden; }
-.open-card.shown :is(.label, h2, .hints, .duo) { animation: reveal 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
-.open-card.shown h2 { animation-delay: 0.08s; }
-.open-card.shown .hints { animation-delay: 0.16s; }
-.open-card.shown .duo { animation-delay: 0.24s; }
+.open-card.shown :is(.label, h2, .hints, .duo) { animation: reveal 0.2s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.open-card.shown h2 { animation-delay: 0.04s; }
+.open-card.shown .hints { animation-delay: 0.08s; }
+.open-card.shown .duo { animation-delay: 0.12s; }
 @keyframes reveal { from { transform: scale(0.4); opacity: 0; } }
 #open-name { margin: 2px 0 4px; }
 .qnum { margin: 0; color: var(--muted); font-size: 16px; }
@@ -241,7 +241,7 @@ select { font: inherit; font-size: 17px; color: var(--ink); background: var(--wo
 #party-code b { font-family: 'Pixelify Sans', monospace; font-size: 26px; color: #7deaff; letter-spacing: 3px; }
 .members { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .members li { display: flex; align-items: center; gap: 8px; padding: 6px; background: rgba(0, 0, 0, 0.25); font-size: 15px; }
-.members li > span:not(.ctl) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.members li > span:not(.ctl) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .members small { display: block; font-size: 11px; color: var(--muted); }
 .members li.lead { box-shadow: inset 3px 0 0 var(--gold); }
 .members li.lead small { color: var(--gold); }
