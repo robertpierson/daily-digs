@@ -8,17 +8,26 @@ A free, open-source, ad-free daily word game. Your groundhog saw its shadow, so 
 
 - **7 prompts a day, 20 seconds each**: "Name a fruit", "Name something with stripes"...
 - Say what everybody says and you barely scratch the dirt. Say something rare and you dig deep.
-- Every answer gets odds ("about 1 in 340 people would say that") and a rank, from *One in a handful* down to **One in a groundhog**.
+- Every answer gets odds ("about 1 in 340 people would say that") and a rank: *One in a molehill*, *One in a hole lot*, *One in a burrillion*, *One in a chuckillion*, and the rarest, **One in a groundhogillion**.
 - Dig through 9 zones, from Frozen Topsoil to The Core, and turn up 13 finds along the way.
-- Everyone gets the same daily dig. Unlimited practice burrows. Streaks are saved in your browser. No accounts, ads or tracking.
+- Tap the groundhog for a boop.
+- Everyone gets the same daily prompts. Unlimited practice burrows. Streaks are saved in your browser. No accounts, ads or tracking.
 
-## How rarity works
+## The AI judge
 
-1. **Answers you can give** (~12,900): a hand-written core list per prompt (`prompts.js`) plus thousands more pulled from [WordNet](https://wordnet.princeton.edu/), an open English dictionary (`bank.js`).
-2. **How rare each answer is**: a local AI model, [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct), reads each prompt and scores how likely a person is to give each answer. That score is blended with how common the word is in everyday English. It runs once, offline, on a dev machine, and the result is baked into `bank.js`, so players never download a model and everyone gets identical scores.
-3. **Depth**: the ranked list becomes odds on a Zipf curve, and the odds become meters on a log scale.
+There are no answer lists. An AI running **on your own device** rules on every answer (`judge.js`):
 
-Typos are forgiven: one slip for short words, two or three for long ones (`pinapple`, `girafe`, `missisippi`).
+1. It fixes your spelling, says what the thing is, and rates how rare the answer is (very common ... ultra rare).
+2. It reads the opening of the Wikipedia article for your answer, so it doesn't have to guess about obscure things (solenodon, rambutan, casu marzu).
+3. A second, strict question checks that it really fits ("is a bat, a flying mammal, really a bird?" No). Word-play prompts ("rhymes with DIG") are also checked by spelling.
+4. The rarity becomes depth. The clock pauses while the judge thinks.
+
+Which AI runs:
+
+- **Chrome's built-in AI** (Gemini Nano) if your browser has it.
+- Otherwise **[Qwen3.5-2B](https://huggingface.co/Qwen)** in the browser via [WebLLM](https://github.com/mlc-ai/web-llm) and WebGPU. About 1.2 GB, downloaded once on your first dig, then cached.
+
+The AI runs on your device. The only thing sent anywhere is your answer word, to Wikipedia's public search. Needs a browser with WebGPU (recent Chrome, Edge, or Safari) or Chrome's built-in AI. Power users can try a bigger model with `?model=<WebLLM model id>`, e.g. `?model=Qwen3.5-4B-q4f16_1-MLC`.
 
 ## Run locally
 
@@ -30,27 +39,16 @@ python -m http.server 5173
 
 Logic checks: `node test.js`
 
-## Rebuild the answer bank
-
-```sh
-pip install nltk wordfreq
-python tools/expand.py            # WordNet -> tools/extras.json
-cd tools && npm install
-node score.mjs                    # local AI scores (resumable, ~1 hour on a laptop CPU)
-node build.mjs                    # -> bank.js
-```
-
-To add a prompt, add a line to `prompts.js` (most common answers first), map it to WordNet roots in `tools/expand.py` if it fits, and rebuild.
+To add a prompt, add a line to `prompts.js`.
 
 ## Files
 
 | File | What |
 |------|------|
-| `prompts.js` | Prompts and hand-curated common answers |
-| `bank.js` | Generated: extra answers ranked by AI and word frequency |
-| `logic.js` | Matching, autocorrect, odds, depth, daily rotation |
-| `scene.js` | Pixel-art renderer: surface, strata, tunnel, sprites, finds |
+| `prompts.js` | Prompt pool |
+| `judge.js` | On-device AI judge |
+| `logic.js` | Depth, odds, rarity names, word-play rules, daily rotation |
+| `scene.js` | Pixel-art renderer: surface, strata, tunnel, groundhog, finds |
 | `game.js` | UI and game flow |
-| `tools/` | Offline bank builders (not needed to play or deploy) |
 
-Inspired by rare-answer daily trivia games. Not affiliated with any of them. MIT licensed. Word data: WordNet 3.0 (Princeton license), wordfreq (MIT; data CC BY-SA 4.0).
+Inspired by rare-answer daily trivia games. Not affiliated with any of them. MIT licensed.

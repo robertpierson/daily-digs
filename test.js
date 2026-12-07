@@ -1,65 +1,64 @@
-// Run: node test.js
+// Run: node test.js   (game logic only; the AI judge runs in the browser)
 const assert = require('assert');
 const PROMPTS = require('./prompts.js');
-const BANK = require('./bank.js');
 const L = require('./logic.js');
 
-const P = PROMPTS.map(p => L.prepare(p, BANK[p.q]));
-const get = q => P.find(p => p.q === q);
-P.forEach(p => assert(p.answers.length >= 20, `too few answers: ${p.q}`));
-Object.keys(BANK).forEach(q => assert(PROMPTS.some(p => p.q === q), `bank prompt not in prompts.js: ${q}`));
+assert.equal(new Set(PROMPTS).size, PROMPTS.length, 'duplicate prompt');
 
-const fruit = get('Name a fruit'), mammal = get('Name a mammal');
-const is = (p, input, want) => {
-  const r = L.match(p, input);
-  assert(r && r.display === want, `${p.q}: "${input}" -> ${r && r.display}, wanted ${want}`);
-  return r;
-};
-is(fruit, 'Apple', 'apple');
-is(fruit, '  The BANANA ', 'banana');
-is(fruit, 'cherries', 'cherry');
-is(fruit, 'dragonfruit', 'dragon fruit');
-is(mammal, 'horses', 'horse');
-is(mammal, 'Mountain Lion', 'cougar');
-assert.equal(L.match(fruit, 'apples').fixed, false);
+// the AI may fix spelling, not swap answers
+for (const [typed, fixed] of [['pinapple', 'pineapple'], ['elefant', 'elephant'], ['The Bananas', 'banana'], ['missisippi', 'mississippi'], ['dog', 'dogs']])
+  assert(L.closeEnough(typed, fixed), `${typed} -> ${fixed}`);
+for (const [typed, fixed] of [['plutonium', 'cheese'], ['car', 'cat'], ['asdfgh', 'apple']])
+  assert(!L.closeEnough(typed, fixed), `${typed} -> ${fixed} should be refused`);
 
-// autocorrect
-for (const [p, typo, want] of [
-  [fruit, 'pinapple', 'pineapple'], [fruit, 'bananna', 'banana'], [fruit, 'strawbery', 'strawberry'],
-  [fruit, 'watermellon', 'watermelon'], [fruit, 'pomegranite', 'pomegranate'],
-  [mammal, 'tigr', 'tiger'], [mammal, 'lino', 'lion'], [mammal, 'girafe', 'giraffe'], [mammal, 'elefant', 'elephant'],
-  [mammal, 'rhinocerous', 'rhino'], [mammal, 'hippopotamous', 'hippo'], [mammal, 'kangeroo', 'kangaroo'],
-  [get('Name a holiday'), 'chrismas', 'christmas'], [get('Name a vegetable'), 'brocolli', 'broccoli'],
-  [get('Name a US state'), 'massachusets', 'massachusetts'], [get('Name a US state'), 'missisippi', 'mississippi'],
-]) assert(is(p, typo, want).fixed);
+// word-play rules
+const W = (q, a) => L.wordRule(q, a);
+assert(W('Name a word that rhymes with DIG', 'fig') && W('Name a word that rhymes with DIG', 'shindig'));
+assert(!W('Name a word that rhymes with DIG', 'dog') && !W('Name a word that rhymes with DIG', 'dig'));
+assert(W('Name a word that starts with UNDER', 'underdog') && !W('Name a word that starts with UNDER', 'under'));
+assert(W('Name a word that ends with HOG', 'groundhog') && !W('Name a word that ends with HOG', 'hogwash'));
+assert(W('Name a word with a double O', 'moon') && !W('Name a word with a double O', 'mon'));
+assert(W('Name a fruit', 'anything'));
 
-// junk still rejected, short words not over-corrected
-for (const junk of ['asdfgh', 'zzzz', 'qwertyuiop', 'car', 'hammer']) assert.equal(L.match(fruit, junk), null, `fruit accepted ${junk}`);
-assert.equal(L.match(mammal, 'cat').display, 'cat');
+// the AI's description backs up its verdict
+assert(L.topicHit('Name a fruit', 'a tropical fruit with spiky skin'));
+assert(L.topicHit('Name a social media app', 'a social media platform'));
+assert(L.topicHit('Name something with stripes', 'a horse with black and white stripes'));
+assert(!L.topicHit('Name a fruit', 'a root vegetable'));
+assert(!L.topicHit('Name a bird', 'a flying mammal'));
+assert(!L.topicHit('Name a fruit', 'not a real fruit'));
+assert(!L.topicHit('Name a fruit', 'a made-up fruit'));
+assert(!L.topicHit('Name a US state', 'a city in Canada'));
 
-// bank grows recognition
-assert(L.match(fruit, 'jujube'), 'jujube');
-assert(L.match(mammal, 'pronghorn'), 'pronghorn');
-assert(L.match(get('Name a bird'), 'bobolink'), 'bobolink');
+// rarity blend: AI call + fame
+assert.equal(L.blendRarity(0, 60000), 0);          // apple
+assert.equal(L.blendRarity(5, 58000), 3);          // kilimanjaro: AI said ultra rare, it's famous
+assert.equal(L.blendRarity(1, 1908), 3);           // bobolink: AI said common, few know it
+assert.equal(L.blendRarity(1, 139), 3);            // shindig
+assert.equal(L.blendRarity(4, null), 4);           // no article
 
-// depth
-assert(L.meters(0, 200) < 100, 'top answer is shallow');
-assert.equal(L.meters(1999, 2000), 1000);
-assert(L.meters(49, 50) < 600, 'closed lists (US states) cap lower');
-for (let r = 1; r < 500; r++) assert(L.meters(r, 500) >= L.meters(r - 1, 500));
-assert.equal(L.tier(L.meters(1999, 2000)).label, 'One in a groundhog');
-assert.equal(L.odds(0, 1), 1);
+// depth: each rarity bucket stays in its band, deterministic per answer
+const want = { 'very common': 1, common: 1, uncommon: 2, rare: 3, 'very rare': 4, 'ultra rare': 5 };
+for (const w of ['apple', 'kiwi', 'salak', 'casu marzu', 'x'])
+  for (const [b, level] of Object.entries(want)) {
+    const m = L.meters(b, w);
+    assert.equal(L.tier(m).level, level, `${b} ${w} ${m}`);
+    assert.equal(m, L.meters(b, w.toUpperCase()));
+  }
+assert.equal(L.tier(1000).label, 'One in a groundhogillion');
+assert.equal(L.tier(0).label, 'Not a scratch');
+assert(L.odds(10) <= 4 && L.odds(1000) >= 7900);
 
 // daily rotation
 assert.equal(L.dayNumber('2026-12-06'), 1);
 assert.equal(L.dayNumber('2027-03-01'), 86);
-const d1 = L.dailyIndices(1, P.length);
+const d1 = L.dailyIndices(1, PROMPTS.length);
 assert.equal(d1.length, 7);
-assert.deepEqual(d1, L.dailyIndices(1, P.length));
+assert.deepEqual(d1, L.dailyIndices(1, PROMPTS.length));
 const seen = new Set();
-for (let d = 1; d <= Math.floor(P.length / 7); d++) L.dailyIndices(d, P.length).forEach(i => {
+for (let d = 1; d <= Math.floor(PROMPTS.length / 7); d++) L.dailyIndices(d, PROMPTS.length).forEach(i => {
   assert(!seen.has(i), 'repeat within first cycle'); seen.add(i);
 });
-for (let d = -5; d < 400; d++) assert.equal(new Set(L.dailyIndices(d, P.length)).size, 7);
+for (let d = -5; d < 400; d++) assert.equal(new Set(L.dailyIndices(d, PROMPTS.length)).size, 7);
 
-console.log(`ok — ${P.length} prompts, ${P.reduce((s, p) => s + p.answers.length, 0)} answers`);
+console.log(`ok — ${PROMPTS.length} prompts`);

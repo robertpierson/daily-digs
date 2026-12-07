@@ -49,16 +49,6 @@ function norm(s) {
     .replace(/^(a|an|the) /, '');
 }
 
-// Spellings a word might take: plural-insensitive, space-insensitive.
-function variants(s) {
-  const w = norm(s).replace(/ /g, '');
-  const v = new Set([w]);
-  if (w.endsWith('s') && w.length > 3) v.add(w.slice(0, -1));
-  if (w.endsWith('es') && w.length > 4) v.add(w.slice(0, -2));
-  if (w.endsWith('ies') && w.length > 4) v.add(w.slice(0, -3) + 'y');
-  return v;
-}
-
 // Typo distance: insert/delete/swap-letter/transpose each cost 1. Stops early past `max`.
 function typoDist(a, b, max) {
   if (Math.abs(a.length - b.length) > max) return max + 1;
@@ -81,67 +71,70 @@ function typoDist(a, b, max) {
 // How many typos we forgive, by word length.
 const typoTolerance = len => (len <= 3 ? 0 : len <= 6 ? 1 : len <= 10 ? 2 : 3);
 
-// p: { q, a } from prompts.js; extra: generated answers from bank.js (appended, rarer).
-function prepare(p, extra = '') {
-  const seen = new Set();
-  const answers = [];
-  for (const entry of (extra ? `${p.a},${extra}` : p.a).split(',')) {
-    const aliases = entry.split('/').map(s => s.trim()).filter(Boolean);
-    const keys = new Set(aliases.flatMap(a => [...variants(a)]));
-    if ([...keys].some(k => seen.has(k))) continue; // duplicate: first (more common) wins
-    keys.forEach(k => seen.add(k));
-    answers.push({ display: aliases[0], keys, bases: aliases.map(a => norm(a).replace(/ /g, '')) });
+// The AI may only fix spelling, not swap in a different answer ("plutonium" -> "cheese" is refused).
+function closeEnough(typed, fixed) {
+  const a = norm(typed).replace(/ /g, ''), b = norm(fixed).replace(/ /g, '');
+  if (a === b || a.startsWith(b) || b.startsWith(a)) return true; // plurals, "s"/"es"
+  const tol = typoTolerance(Math.max(a.length, b.length));
+  return typoDist(a, b, tol) <= tol;
+}
+
+// Word-play prompts get checked by spelling, not by the AI ("dog" does not rhyme with DIG).
+function wordRule(q, answer) {
+  const w = norm(answer).replace(/ /g, '');
+  let m;
+  if ((m = q.match(/rhymes with (\w+)/i))) {
+    const base = m[1].toLowerCase(), end = base.match(/[aeiouy]+[^aeiouy]*$/)[0];
+    return w !== base && w.endsWith(end);
   }
-  return { q: p.q, answers };
+  if ((m = q.match(/starts with (\w+)/i))) return w.startsWith(m[1].toLowerCase()) && w.length > m[1].length;
+  if ((m = q.match(/ends with (\w+)/i))) return w.endsWith(m[1].toLowerCase()) && w.length > m[1].length;
+  if (/double O/i.test(q)) return w.includes('oo');
+  return true;
 }
 
-// Returns { rank, display, fixed } or null. `fixed` = matched through autocorrect.
-function match(prepared, input) {
-  const iv = [...variants(input)];
-  if (!iv[0]) return null;
-  const { answers } = prepared;
-  for (let r = 0; r < answers.length; r++)
-    for (const k of iv) if (answers[r].keys.has(k)) return { rank: r, display: answers[r].display, fixed: false };
-  // autocorrect: closest answer within tolerance; ties go to the more common answer
-  const tol = typoTolerance(iv[0].length);
-  if (!tol) return null;
-  let best = null, bestD = tol + 1;
-  for (let r = 0; r < answers.length && bestD > 1; r++)
-    for (const b of answers[r].bases) {
-      if (typoTolerance(b.length) === 0) continue;
-      for (const k of iv) {
-        // 2+ typos only count if the first letter matches (people rarely fumble it)
-        const max = k[0] === b[0] ? bestD - 1 : Math.min(1, bestD - 1);
-        const d = typoDist(k, b, max);
-        if (d <= max) { bestD = d; best = { rank: r, display: answers[r].display, fixed: true }; }
-      }
-    }
-  return best;
+// Does the AI's own description of the answer name the prompt's category? ("a tropical fruit" for "Name a fruit")
+const FILLER = new Set(['name', 'something', 'that', 'thats', 'with', 'from', 'type', 'kind', 'famous', 'people', 'find', 'take']);
+function topicHit(q, what) {
+  if (!what || /\b(not|isn'?t|made.?up|fake|fictional|imaginary|nonsense|gibberish)\b/i.test(what)) return false;
+  const said = new Set(norm(what).split(' ').flatMap(x => [x, x.replace(/e?s$/, '')]));
+  return norm(q).split(' ').filter(x => x.length > 3 && !FILLER.has(x)).some(x => said.has(x) || said.has(x.replace(/e?s$/, '')));
 }
 
-// Estimated odds that a random person gives this answer: Zipf curve over the ranked list.
-function odds(rank, n) {
-  let H = 0;
-  for (let k = 1; k <= n; k++) H += 1 / k;
-  return Math.round((rank + 1) * H);
+// Blend the AI's rarity bucket (0 = very common .. 5 = ultra rare) with how famous the thing is:
+// its Wikipedia views over 30 days. Famous things get said more. No article: the AI's call stands.
+const VIEW_STEPS = [50000, 20000, 8000, 3000, 1000];
+function blendRarity(aiIdx, views) {
+  if (views == null) return aiIdx;
+  const viewIdx = VIEW_STEPS.findIndex(v => views >= v);
+  return Math.round((aiIdx + (viewIdx < 0 ? 5 : viewIdx)) / 2);
 }
 
-// Depth from odds on a log scale: about 1 in 3 -> 10 m ... 1 in 8,000+ -> 1,000 m.
+// Depth range per AI rarity bucket. Each answer lands at a fixed spot inside its range.
+const DEPTHS = {
+  'very common': [12, 60], common: [70, 150], uncommon: [160, 440],
+  rare: [450, 735], 'very rare': [745, 935], 'ultra rare': [945, 1000],
+};
+function meters(rarity, answer) {
+  const [lo, hi] = DEPTHS[rarity] || DEPTHS.common;
+  let h = 2166136261; // FNV-1a hash of the answer: same answer, same depth, for everyone
+  for (const c of norm(answer)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return Math.round(lo + ((h >>> 0) / 4294967296) * (hi - lo));
+}
+
+// Odds shown to the player, from depth on a log scale: 10 m ~ 1 in 3 ... 1,000 m ~ 1 in 8,000.
 const LO = Math.log10(3), HI = Math.log10(8000);
-function meters(rank, n) {
-  const f = (Math.log10(odds(rank, n)) - LO) / (HI - LO);
-  return Math.round(Math.min(MAX_M, Math.max(10, MAX_M * f)));
-}
+const odds = m => Math.round(10 ** (LO + (m / MAX_M) * (HI - LO)));
 
-// Rarity label. Bands line up with odds of ~1 in 10 / 100 / 1,000 / 5,000.
+// Rarity label.
 function tier(m) {
   if (!m) return { level: 0, label: 'Not a scratch' };
-  if (m < 153) return { level: 1, label: 'One in a handful' };
-  if (m < 446) return { level: 2, label: 'One in a hundred' };
-  if (m < 739) return { level: 3, label: 'One in a thousand' };
-  if (m < 940) return { level: 4, label: 'One in a million' };
-  return { level: 5, label: 'One in a groundhog' };
+  if (m < 153) return { level: 1, label: 'One in a molehill' };
+  if (m < 446) return { level: 2, label: 'One in a hole lot' };
+  if (m < 739) return { level: 3, label: 'One in a burrillion' };
+  if (m < 940) return { level: 4, label: 'One in a chuckillion' };
+  return { level: 5, label: 'One in a groundhogillion' };
 }
 
 if (typeof module !== 'undefined')
-  module.exports = { dateKey, dayNumber, dailyIndices, shuffled, norm, variants, prepare, match, odds, meters, tier, PER_DAY, MAX_M };
+  module.exports = { dateKey, dayNumber, dailyIndices, shuffled, norm, closeEnough, wordRule, topicHit, blendRarity, meters, odds, tier, DEPTHS, PER_DAY, MAX_M };

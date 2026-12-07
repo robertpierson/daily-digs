@@ -31,11 +31,13 @@
       <ol class="how">
         <li><b>7 prompts</b>, <b>20 seconds</b> each.</li>
         <li>Say what everybody says? A shallow scratch.</li>
-        <li>Say something rare? <b>Dig deep.</b> Rarest of all: <b>one in a groundhog</b>.</li>
+        <li>Say something rare? <b>Dig deep.</b> Rarest of all: <b>one in a groundhogillion</b>.</li>
+        <li>An AI judge on your device rules on every answer.</li>
         <li>Same dig for everyone. Can you reach the core?</li>
       </ol>
       <button class="btn primary" id="start-daily" type="button">Start today's dig</button>
       <button class="btn ghost" id="start-practice" type="button">Practice burrow</button>
+      <p class="hints" id="ai-status"></p>
       <div class="stats" id="stats"></div>
     </section>
 
@@ -52,6 +54,7 @@
         <input id="answer" type="text" maxlength="40" placeholder="Type something rare..." autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
         <button class="btn primary" type="submit">Dig</button>
       </form>
+      <p id="judging" class="hints" hidden>The groundhog is sniffing your answer...</p>
       <p id="feedback" class="feedback" role="alert"></p>
 
       <div id="reveal" hidden>
@@ -80,7 +83,7 @@
   <footer><a href="https://github.com/robertpierson/daily-digs" target="_blank" rel="noopener">Open source</a> · no ads · no tracking</footer>
 
   <script src="prompts.js"></script>
-  <script src="bank.js"></script>
+  <script src="judge.js"></script>
   <script src="logic.js"></script>
   <script src="scene.js"></script>
   <script src="game.js"></script>

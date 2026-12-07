@@ -1,9 +1,8 @@
-// Daily Digs UI. Scene in scene.js, logic in logic.js, answers in prompts.js + bank.js.
+// Daily Digs UI. Scene in scene.js, logic in logic.js, AI judge in judge.js, prompts in prompts.js.
 const $ = s => document.querySelector(s);
 const TIME = 20;
 const TODAY = dateKey();
 const DAY = dayNumber(TODAY);
-const PREP = PROMPTS.map(p => prepare(p, BANK[p.q]));
 const URL_SHARE = location.origin + location.pathname;
 
 // ---------- storage ----------
@@ -41,12 +40,22 @@ world.onFrame = m => {
 function show(id) { ['home', 'play', 'end'].forEach(s => { $('#' + s).hidden = s !== id; }); }
 $('#daynum').textContent = `#${DAY}`;
 
-let mode, order, idx, results, depth, timerStart, raf, locked;
+let mode, order, idx, results, depth, timerStart, raf, locked, judging;
 const input = $('#answer');
 
-function startDig(m) {
+// The AI judge loads (and on first visit downloads) before the first prompt.
+async function startDig(m) {
+  const btns = [$('#start-daily'), $('#start-practice'), $('#again')];
+  btns.forEach(b => (b.disabled = true));
+  try {
+    await loadJudge((f, text) => { $('#ai-status').textContent = `${text}... ${Math.round(f * 100)}%`; });
+  } catch (e) {
+    $('#ai-status').textContent = `The AI judge could not start: ${e.message}`;
+    return;
+  } finally { btns.forEach(b => (b.disabled = false)); }
+  $('#ai-status').textContent = '';
   mode = m;
-  order = m === 'daily' ? dailyIndices(DAY, PREP.length) : shuffled(PREP.length, (Math.random() * 1e9) | 0).slice(0, PER_DAY);
+  order = m === 'daily' ? dailyIndices(DAY, PROMPTS.length) : shuffled(PROMPTS.length, (Math.random() * 1e9) | 0).slice(0, PER_DAY);
   idx = 0; results = []; depth = 0;
   resetWorld(0, true);
   show('play');
@@ -54,18 +63,19 @@ function startDig(m) {
 }
 
 function nextPrompt() {
-  const p = PREP[order[idx]];
+  const q = PROMPTS[order[idx]];
   $('#qnum').textContent = `${mode === 'daily' ? '' : 'Practice · '}Prompt ${idx + 1} of ${PER_DAY}`;
-  $('#question').textContent = p.q;
+  $('#question').textContent = q;
   $('#answer-form').hidden = false; $('#reveal').hidden = true;
   input.value = ''; input.disabled = false; feedback('');
   input.focus();
-  timerStart = performance.now(); locked = false;
+  timerStart = performance.now(); locked = false; judging = false;
   tick();
 }
 
 function tick() {
   if (locked) return;
+  if (judging) { raf = requestAnimationFrame(tick); return; } // clock pauses while the AI thinks
   const left = Math.max(0, TIME - (performance.now() - timerStart) / 1000);
   $('#bar').style.width = `${(left / TIME) * 100}%`;
   $('#bar').classList.toggle('low', left < 5);
@@ -76,25 +86,34 @@ function tick() {
 
 function feedback(msg) { $('#feedback').textContent = msg; }
 
-$('#answer-form').addEventListener('submit', e => {
+$('#answer-form').addEventListener('submit', async e => {
   e.preventDefault();
-  if (locked || !input.value.trim()) return;
-  const r = match(PREP[order[idx]], input.value);
-  if (!r) {
-    feedback("The groundhog's never heard of that one. Try another!");
+  const typed = input.value.trim();
+  if (locked || judging || !typed) return;
+  judging = true; input.disabled = true; feedback('');
+  const t0 = performance.now();
+  $('#judging').hidden = false;
+  let r;
+  try { r = await judge(PROMPTS[order[idx]], typed); } catch (err) { r = null; console.error(err); }
+  judging = false; $('#judging').hidden = true;
+  timerStart += performance.now() - t0;
+  if (locked) return;
+  input.disabled = false; input.focus();
+  if (!r || !r.valid || !closeEnough(typed, r.answer)) {
+    feedback(!r ? 'The judge hiccuped. Try again!' : "The groundhog doesn't buy that one. Try another!");
     input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake');
     input.select();
     return;
   }
-  finish(r, input.value.trim());
+  finish(r, typed);
 });
 
 function finish(r, typed) {
   locked = true; cancelAnimationFrame(raf);
   input.disabled = true;
-  const p = PREP[order[idx]];
-  const m = r ? meters(r.rank, p.answers.length) : 0;
-  results.push({ q: p.q, a: r ? r.display : null, m });
+  const q = PROMPTS[order[idx]];
+  const m = r ? meters(r.rarity, r.answer) : 0;
+  results.push({ q, a: r ? r.answer : null, m });
   depth += m; digTo(depth);
 
   const t = tier(m);
@@ -102,11 +121,9 @@ function finish(r, typed) {
   $('#gain-label').textContent = r ? t.label : 'Not a scratch';
   $('#gain-label').className = `t${t.level}`;
   $('#your').innerHTML = !r ? 'The clock ran out.'
-    : r.fixed ? `You typed <i>${esc(typed)}</i>, we dug up <b>${esc(r.display)}</b>`
-    : `You said <b>${esc(r.display)}</b>`;
-  const common = p.answers.slice(0, 3).map(a => `<b>${esc(a.display)}</b>`).join(', ');
-  const oneIn = r ? `About 1 in ${odds(r.rank, p.answers.length).toLocaleString()} people would say that.<br>` : '';
-  $('#hints').innerHTML = `${oneIn}Most people say: ${common}`;
+    : norm(typed) !== norm(r.answer) ? `You typed <i>${esc(typed)}</i>, we dug up <b>${esc(r.answer)}</b>`
+    : `You said <b>${esc(r.answer)}</b>`;
+  $('#hints').innerHTML = r ? `About 1 in ${odds(m).toLocaleString()} people would say that.${r.what ? `<br>The judge says: ${esc(r.what)}.` : ''}` : '';
   feedback('');
   $('#answer-form').hidden = true; $('#reveal').hidden = false;
   const next = $('#next');
@@ -164,13 +181,19 @@ function countdown() {
 function esc(s) { return String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`); }
 
 function home() {
-  cancelAnimationFrame(raf); locked = true;
+  cancelAnimationFrame(raf); locked = true; judging = false;
   const done = store.days[TODAY];
   if (done) { resetWorld(done.total, true); showEnd(done.total, done.results, true); return; }
   resetWorld(0, false);
   show('home');
   renderStats($('#stats'));
 }
+
+canRunAI().then(ok => {
+  if (ok) return;
+  $('#ai-status').textContent = "This browser can't run the AI judge. Try Chrome or Edge on a computer, or a phone browser with WebGPU.";
+  ['#start-daily', '#start-practice', '#again'].forEach(s => ($(s).disabled = true));
+});
 
 $('#start-daily').addEventListener('click', () => startDig('daily'));
 $('#start-practice').addEventListener('click', () => startDig('practice'));

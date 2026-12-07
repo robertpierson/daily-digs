@@ -6,55 +6,68 @@ const SCENE_REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---------- palette + sprites ----------
 const PAL = {
   k: '#24150c', b: '#8d5a32', d: '#6a4123', l: '#d8b08a', e: '#0e0805', n: '#3b2214', w: '#fff8ec',
-  c: '#efe3cf', o: '#e8762b', g: '#6cbf45', G: '#3d7a2a', y: '#f2c14e', Y: '#b8862b', r: '#b8432d',
+  c: '#efe3cf', B: '#ad7444', o: '#e8762b', g: '#6cbf45', G: '#3d7a2a', y: '#f2c14e', Y: '#b8862b', r: '#b8432d',
   s: '#a3a7ab', S: '#6b7178', p: '#c0703f', P: '#7d4428', u: '#8ce3f5', U: '#3b8fb8', v: '#c99af5',
   V: '#7d4fc0', m: '#ff8a2a', M: '#ffe08a', h: '#7a5232', H: '#4a3020', x: '#f07a8a', z: '#ffffff',
+  // plush groundhog: soft outline, warm fur, cream tummy, pink blush
+  K: '#3e2616', f: '#bb8654', F: '#986840', q: '#ddb183', Q: '#f8e8d0', R: '#f4a3a8',
 };
 
 const SPR = {
+  // head-down digger: chubby plush, arms in the outline so they never float
   dig: [
-    '......kk......',
-    '.....kddk.....',
-    '....kkddkk....',
-    '...kbbbbbbk...',
-    '..kbbbbbbbbk..',
-    '..kbbbbbbbbk..',
-    '.kbbbbllbbbbk.',
-    '.kbbbllllbbbk.',
-    '.kbbbllllbbbk.',
-    '.kbbbllllbbbk.',
-    '.kbbbbllbbbbk.',
-    '..kbbbbbbbbk..',
-    '..kdbbbbbbdk..',
-    '.kddkbbbbkddk.',
-    '.kdkbebbebkdk.',
-    '..kkbbbbbbkk..',
-    '...kbbllbbk...',
-    '...kbllllbk...',
-    '....klnnlk....',
-    '.....kwwk.....',
-    '......kk......',
+    '.........KKKK.........',
+    '........KFFFFK........',
+    '........KFFFFK........',
+    '......KKKFFFFKKK......',
+    '....KKffffffffffKK....',
+    '...KfqqfffffffffffK...',
+    '..KfqqfffffffffffffK..',
+    '.KfqffffffffffffffFfK.',
+    '.KffffffffffffffffFfK.',
+    '.KffffffffffffffffFfK.',
+    '.KffffffffffffffffFfK.',
+    '.KffffffffffffffffFfK.',
+    '.KffffffffffffffffFfK.',
+    '.KKffffffffffffffffKK.',
+    'KFFKffffffffffffffKFFK',
+    'KFFKffffffffffffffKFFK',
+    'KFFKffffffffffffffKFFK',
+    'KFFKffzeffffffzeffKFFK',
+    'KFFKffeeffffffeeffKFFK',
+    'KFFKRReefQQQQfeeRRKFFK',
+    'KqqKfRRfQQnnQQfRRfKqqK',
+    '.qq..KffQKwwKQffK..qq.',
+    '......KfQKwwKQfK......',
+    '.......KKKwwKKK.......',
+    '..........KK..........',
   ],
+  // sitting up on the snow, hugging its tummy
   sit: [
-    '..kk......kk..',
-    '.kddk....kddk.',
-    '.kdbbkkkkbbdk.',
-    'kbbbbbbbbbbbbk',
-    'kbbebbbbbbebbk',
-    'kbbbbbllbbbbbk',
-    '.kbbbllllbbbk.',
-    '.kbbblnnlbbbk.',
-    '..kbbbwwbbbk..',
-    '..kbbbbbbbbk..',
-    '.kbbllllllbbk.',
-    '.kbcllllllcbk.',
-    '.kbbllllllbbk.',
-    '.kbbllllllbbk.',
-    '.kbbbllllbbbk.',
-    '..kbbbbbbbbk..',
-    '..kddk..kddk..',
-    '..kkkk..kkkk..',
+    '.......KKKKKKKK.......',
+    '..KKK.KffffffffK.KKK..',
+    '.KRRKffqqffffffffKRRK.',
+    '.KKKffqqffffffffffKKK.',
+    '.KfqqfffffffffffffffK.',
+    '.KffffzeffffffzeffffK.',
+    '.KffffeeffffffeeffffK.',
+    '.KffffeefQQQQfeeffffK.',
+    '.KfRRffQQQnnQQQffRRfK.',
+    '.KfRRffQKQKKQKQffRRfK.',
+    '.KfffffQQQzzQQQfffffK.',
+    '.KffffffQQFFQQffffffK.',
+    'KffffQQQQQQQQQQQQffffK',
+    'KfffKKQQQQQQQQQQKKfffK',
+    'KffKqqKQQQQQQQQKqqKffK',
+    'KffKqqKQQQQQQQQKqqKffK',
+    'KfffKKQQQQQQQQQQKKfffK',
+    'KFfffQQQQQQQQQQQQfffFK',
+    '.KFFffQQQQQQQQQQffFFK.',
+    '..KFFFffffffffffFFFK..',
+    '..KqqqKKKKKKKKKKqqqK..',
+    '..KKKKK........KKKKK..',
   ],
+  heart: ['.RR.RR.', 'RzRRRRR', 'RRRRRRR', '.RRRRR.', '..RRR..', '...R...'],
   carrot: ['..gG.g..', '...gGg..', '..kgGk..', '.koook..', '.kooook.', '.koook..', '..kook..', '..kook..', '...kok..', '...kk...'],
   door: ['...kkkk...', '..khhhhk..', '.khHhhHhk.', '.khHhhHhk.', 'khhHhhHhhk', 'khhHhhHyhk', 'khhHhhHhhk', 'khhHhhHhhk', 'khhHhhHhhk', 'kkkkkkkkkk'],
   pot: ['..kkkkkk..', '..kpppPk..', '...kppk...', '..kppppk..', '.kppPPppk.', 'kppppppPPk', 'kpPPppppPk', '.kppppPPk.', '..kppppk..', '...kkkk...'],
@@ -82,7 +95,16 @@ function bakeSprite(rows, recolor) {
   return c;
 }
 const IMG = Object.fromEntries(Object.entries(SPR).map(([k, v]) => [k, bakeSprite(v)]));
-IMG.sitBlink = bakeSprite(SPR.sit.map(r => r.replace(/e/g, 'b')));
+// blink: happy closed eyes (^ ^)
+IMG.sitBlink = bakeSprite(SPR.sit.map((r, i) => (i === 5 || i === 6 ? r.replace(/[ez]/g, 'f') : i === 7 ? r.replace(/e/g, 'K') : r)));
+// paddle frames: lift the left or right arm by one row
+const lift = (rows, side) => rows.map((r, i) => {
+  if (i < 14) return r;
+  const up = rows[i + 1] || '.'.repeat(r.length), w = r.length;
+  return side < 0 ? up.slice(0, 4) + r.slice(4) : r.slice(0, w - 4) + up.slice(w - 4);
+});
+IMG.digL = bakeSprite(lift(SPR.dig, -1));
+IMG.digR = bakeSprite(lift(SPR.dig, 1));
 IMG.shadow = bakeSprite(SPR.sit, 'rgba(40,52,90,0.28)');
 
 // ---------- zones ----------
@@ -121,7 +143,7 @@ const findsAbove = m => FINDS.filter(f => f.m <= m);
 const cv = document.getElementById('scene'), ctx = cv.getContext('2d');
 let S = 3, AW = 0, AH = 0;
 function resize() {
-  S = Math.max(2, Math.round(Math.min(innerWidth, innerHeight * 1.2) / 190));
+  S = Math.max(2, Math.round(Math.min(innerWidth, innerHeight * 1.2) / 240));
   AW = Math.ceil(innerWidth / S); AH = Math.ceil(innerHeight / S);
   cv.width = AW; cv.height = AH;
   cv.style.width = AW * S + 'px'; cv.style.height = AH * S + 'px';
@@ -139,19 +161,26 @@ const pathX = m => {
 };
 const hash = (a, b = 0) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
-// textured tile per layer
+// textured tile per layer: soft clumps + a few flecks (not per-pixel noise)
 const TILES = LAYERS.map((l, i) => {
-  const T = 32, c = document.createElement('canvas'); c.width = c.height = T;
+  const T = 48, c = document.createElement('canvas'); c.width = c.height = T;
   const x = c.getContext('2d'); x.fillStyle = l.c[0]; x.fillRect(0, 0, T, T);
-  for (let yy = 0; yy < T; yy++) for (let xx = 0; xx < T; xx++) {
-    const h = hash(xx + i * 97, yy);
-    if (h < 0.07) { x.fillStyle = l.c[1]; x.fillRect(xx, yy, 2, 1); }
-    else if (h > 0.955) { x.fillStyle = l.c[2]; x.fillRect(xx, yy, 1, 1); }
+  const r = (k) => hash(k, i * 131 + 7);
+  for (let k = 0; k < 7; k++) { // darker clumps
+    const cx = Math.floor(r(k) * T), cy = Math.floor(r(k + 50) * T), w = 4 + Math.floor(r(k + 90) * 6);
+    x.fillStyle = l.c[1];
+    for (const [dx, dy, ww] of [[1, 0, w - 2], [0, 1, w], [1, 2, w - 2]])
+      for (let o = 0; o < ww; o++) x.fillRect((cx + dx + o) % T, (cy + dy) % T, 1, 1);
+  }
+  for (let k = 0; k < 6; k++) { // light pebbles with a shadow pixel
+    const px = Math.floor(r(k + 200) * T), py = Math.floor(r(k + 260) * T);
+    x.fillStyle = l.c[2]; x.fillRect(px, py, 2, 1);
+    x.fillStyle = l.c[1]; x.fillRect(px, py + 1, 2, 1);
   }
   return ctx.createPattern(c, 'repeat');
 });
 
-const world = { shown: 0, target: 0, started: false, cam: 0, particles: [], t: 0, onFind: null, onLayer: null, lastLayer: null, found: 0 };
+const world = { boop: 0, hog: null, shown: 0, target: 0, started: false, cam: 0, particles: [], t: 0, onFind: null, onLayer: null, lastLayer: null, found: 0 };
 function digTo(m) { world.target = m; if (SCENE_REDUCED) world.shown = m; }
 function resetWorld(m = 0, started = false) {
   Object.assign(world, { shown: m, target: m, started, particles: [], lastLayer: m ? layerAt(m).name : null, found: findsAbove(m).length });
@@ -198,13 +227,13 @@ function drawStrata(top, bot) {
   LAYERS.forEach((l, i) => {
     const y0 = wy(layerStart(l)), y1 = l.to === Infinity ? bot + 2 : wy(l.to) + 4;
     if (y0 - 4 > bot || y1 < top) return;
+    const jag = x => (i ? Math.floor(hash(x >> 1, i) * 4) : 0);
     ctx.fillStyle = TILES[i];
     for (let x = 0; x < AW; x++) {
-      const jag = i ? Math.floor(hash(x >> 1, i) * 4) : 0;
-      const ys = Math.max(top, y0 + jag);
+      const ys = Math.max(top, y0 + jag(x));
       ctx.fillRect(x, ys, 1, Math.min(bot, y1) - ys);
-      if (i && y0 + jag >= top) rect(LAYERS[i - 1].c[1], x, y0 + jag - 1, 1, 1);
     }
+    if (i && y0 + 4 >= top) for (let x = 0; x < AW; x++) rect(LAYERS[i - 1].c[1], x, y0 + jag(x) - 1, 1, 1);
   });
   // snow cap + burrow mound
   if (top < SURFACE + 6) {
@@ -262,7 +291,7 @@ function drawDecor(top, bot) {
 
 // circle spans for the tunnel brush
 const span = r => Array.from({ length: r * 2 + 1 }, (_, i) => { const dy = i - r; return [dy, Math.round(Math.sqrt(r * r - dy * dy))]; });
-const RIM = span(7), HOLE = span(6);
+const RIM = span(10), HOLE = span(9);
 function drawTunnel(top, m) {
   if (!world.started || m <= 0) return;
   const from = Math.max(0, (top - SURFACE) / PX - 40);
@@ -289,25 +318,33 @@ function drawFinds(top, bot) {
 }
 
 function drawGroundhog(gx, gy, digging) {
+  const boop = world.boop = Math.max(0, world.boop - 1 / 60);
   if (!world.started) {
-    const blink = (world.t % 4) > 3.85;
-    const x = gx - 7, y = SURFACE - 19 + (Math.sin(world.t * 2) > 0.6 ? -1 : 0);
+    const blink = boop > 0 || (world.t % 4) > 3.85;
+    // slow breathing squish, plus a big squash when booped
+    const sq = boop > 0.6 ? 2 : boop > 0 || Math.sin(world.t * 2.2) > 0.55 ? 1 : 0;
+    const w = 22 + sq * 2, h = 22 - sq, x = gx - 11 - sq, y = SURFACE - 24 + sq;
     // he saw his shadow
-    ctx.save(); ctx.translate(x + 9, SURFACE - 1); ctx.transform(1, 0, -0.9, 0.55, 0, 0);
-    ctx.drawImage(IMG.shadow, 0, -18); ctx.restore();
-    ctx.drawImage(blink ? IMG.sitBlink : IMG.sit, x, y);
+    ctx.save(); ctx.translate(gx, SURFACE - 2); ctx.transform(1, 0, -0.9, 0.5, 0, 0);
+    ctx.drawImage(IMG.shadow, 0, -22); ctx.restore();
+    ctx.drawImage(blink ? IMG.sitBlink : IMG.sit, x, y, w, h);
+    if (boop > 0) ctx.drawImage(IMG.heart, gx - 3 + Math.round(Math.sin(boop * 12)), y - 9 - Math.round((1 - boop) * 10));
+    world.hog = { x, y, w, h };
     return;
   }
-  const x = gx - 7, y = gy - 14 + (digging ? Math.round(Math.sin(world.t * 40)) : 0);
-  ctx.drawImage(IMG.dig, x, y);
-  // arms paddle while digging: [outline col, fur col, length offset]
-  const a = digging ? Math.round(Math.sin(world.t * 30) * 2) : 0;
-  [[x - 2, x - 1, a], [x + 15, x + 14, -a]].forEach(([ok, fur, off]) => {
-    rect(PAL.k, ok, y + 11, 1, 8 + off);
-    rect(PAL.d, fur, y + 11, 1, 8 + off);
-    rect(PAL.c, Math.min(ok, fur), y + 19 + off, 2, 1);
-  });
+  const f = digging ? Math.floor(world.t * 14) % 2 : -1;
+  const img = f < 0 ? IMG.dig : f ? IMG.digL : IMG.digR;
+  const x = gx - 11, y = gy - 16 + (digging ? Math.floor(world.t * 28) % 2 : 0);
+  ctx.drawImage(img, x, y);
+  if (boop > 0) ctx.drawImage(IMG.heart, gx - 3, y - 8 - Math.round((1 - boop) * 10));
+  world.hog = { x, y, w: 22, h: 25 };
 }
+
+// tap the groundhog to boop it
+cv.addEventListener('pointerdown', e => {
+  const h = world.hog, ax = e.clientX / S, ay = e.clientY / S + Math.round(world.cam);
+  if (h && ax >= h.x - 3 && ax <= h.x + h.w + 3 && ay >= h.y - 3 && ay <= h.y + h.h + 3) world.boop = 1;
+});
 
 function drawRuler(top, bot) {
   for (let d = 250; wy(d) < bot; d += 250) {
@@ -351,7 +388,7 @@ function frame(now) {
 
   if (digging && world.started && !SCENE_REDUCED) {
     const l = layerAt(m);
-    for (let i = 0; i < 2; i++) world.particles.push({ x: gx + (Math.random() - 0.5) * 10, y: gy + 6, vx: (Math.random() - 0.5) * 70, vy: -20 - Math.random() * 50, life: 0.6, c: l.c[i % 3] });
+    for (let i = 0; i < 2; i++) world.particles.push({ x: gx + (Math.random() - 0.5) * 14, y: gy + 8, vx: (Math.random() - 0.5) * 70, vy: -20 - Math.random() * 50, life: 0.6, c: l.c[i % 3] });
   }
   world.particles = world.particles.filter(p => (p.life -= dt) > 0);
   for (const p of world.particles) { p.vy += 200 * dt; p.x += p.vx * dt; p.y += p.vy * dt; rect(p.c, Math.round(p.x), Math.round(p.y), 1, 1); }
