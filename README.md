@@ -2,6 +2,10 @@
 
 A free, open-source, ad-free daily word game about a groundhog digging toward the center of the earth.
 
+**Play:** https://robertpierson.github.io/daily-digs/
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Frobertpierson%2Fdaily-digs)
+
 - **7 prompts a day, 20 seconds each** ("Name a fruit", "Name something with stripes"…)
 - Obvious answers barely scratch the dirt. **Rare answers dig deep** (up to 1,000 m per prompt).
 - Everyone gets the same daily dig. Reach 7,000 m to hit the core.
