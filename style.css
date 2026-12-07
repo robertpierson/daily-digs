@@ -313,4 +313,5 @@ select { font: inherit; font-size: 17px; color: var(--ink); background: var(--wo
 #admin { position: fixed; left: 10px; bottom: 10px; z-index: 50; max-width: 220px; background: rgba(20, 14, 10, 0.92); border: 2px solid var(--gold); border-radius: 10px; padding: 6px 10px; font-size: 13px; color: #fff; }
 #admin summary { cursor: pointer; color: var(--gold); font-family: 'Pixelify Sans', monospace; }
 #admin p { margin: 4px 0; opacity: 0.8; }
+#admin button.on { background: linear-gradient(90deg, #ff5ad1, #ffd36b, #7fffd4, #5fd0ff); }
 #admin button { display: block; width: 100%; margin: 4px 0; padding: 6px; border: 0; border-radius: 6px; background: var(--gold); color: #2a1a0c; font: inherit; font-weight: 800; cursor: pointer; }

@@ -321,8 +321,16 @@ const MYTHIC_P = 0.005;
 const odds = box => {
   const myth = id => COSTUMES[id].rarity === 'mythic', rest = 1 - MYTHIC_P * box.items.filter(myth).length;
   const t = box.items.reduce((s, id) => s + RARITY[COSTUMES[id].rarity].w, 0);
-  return box.items.map(id => [id, myth(id) ? MYTHIC_P : rest * RARITY[COSTUMES[id].rarity].w / t]);
+  const base = box.items.map(id => [id, myth(id) ? MYTHIC_P : rest * RARITY[COSTUMES[id].rarity].w / t]);
+  if (!lucky()) return base;
+  // admin luck boost: legendary and mythic 20x, everything else shrinks to make room
+  const top = id => ['legendary', 'mythic'].includes(COSTUMES[id].rarity);
+  const topP = Math.min(0.9, base.reduce((s, [id, p]) => s + (top(id) ? p * LUCK : 0), 0)), k = topP / (base.reduce((s, [id, p]) => s + (top(id) ? p : 0), 0) || 1);
+  const restP = base.reduce((s, [id, p]) => s + (top(id) ? 0 : p), 0);
+  return base.map(([id, p]) => [id, top(id) ? p * k : p * (1 - topP) / restP]);
 };
+const LUCK = 20;
+const lucky = () => ADMIN && store.luckUntil > Date.now();
 
 // saves from before boxes: carrots become coins, the old worm suit is refunded, the leopard is kept
 if (store.coins == null) {
@@ -919,6 +927,7 @@ if (ADMIN) {
   panel.innerHTML = `<summary>Admin sandbox</summary><p>Separate save. Your real progress is untouched.</p>
     <button type="button" data-a="coins">+10,000 coins</button><button type="button" data-a="all">Unlock every costume</button>
     <button type="button" data-a="none">Empty the locker</button><button type="button" data-a="pass">Pass: 30-day streak</button>
+    <button type="button" data-a="luck" id="luck-btn">Boosted luck: 1 minute</button>
     <button type="button" data-a="replay">Replay today's dig</button><button type="button" data-a="wipe">Wipe sandbox</button>`;
   document.body.appendChild(panel);
   const ACT = {
@@ -927,7 +936,22 @@ if (ADMIN) {
     none: () => { store.locker = {}; world.skin = store.skin = 'groundhog'; },
     pass: () => { store.bestStreak = 30; store.claimed = []; },
     replay: () => { delete store.days[TODAY]; },
+    luck: () => { store.luckUntil = Date.now() + 60000; luckTick(); },
   };
+  // countdown on the button; shop odds update live while it runs
+  let luckT;
+  function luckTick() {
+    clearInterval(luckT);
+    const tick = () => {
+      const left = Math.ceil(((store.luckUntil || 0) - Date.now()) / 1000);
+      $('#luck-btn').textContent = left > 0 ? `Luck x${LUCK}: ${left}s left` : 'Boosted luck: 1 minute';
+      $('#luck-btn').classList.toggle('on', left > 0);
+      if (!$('#shop').hidden) renderShop();
+      if (left <= 0) clearInterval(luckT);
+    };
+    tick(); luckT = setInterval(tick, 1000);
+  }
+  luckTick();
   panel.addEventListener('click', e => {
     const a = e.target.dataset.a;
     if (a === 'wipe') { localStorage.removeItem(SKEY); return location.reload(); }
