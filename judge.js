@@ -40,8 +40,11 @@ Reply with JSON only: {"fits": "yes"} or {"fits": "no"}`,
   maxTokens: 14,
 };
 
-const judgeCache = (() => { try { return JSON.parse(localStorage.getItem('daily-digs:judge')) || {}; } catch { return {}; } })();
-const saveJudgeCache = () => { try { localStorage.setItem('daily-digs:judge', JSON.stringify(judgeCache)); } catch {} };
+// bump JUDGE_KEY whenever judging changes, so old verdicts (e.g. made-up words let through) are dropped
+const JUDGE_KEY = 'daily-digs:judge3';
+try { Object.keys(localStorage).filter(k => k.startsWith('daily-digs:judge') && k !== JUDGE_KEY && k !== 'daily-digs:judge-ready').forEach(k => localStorage.removeItem(k)); } catch {}
+const judgeCache = (() => { try { return JSON.parse(localStorage.getItem(JUDGE_KEY)) || {}; } catch { return {}; } })();
+const saveJudgeCache = () => { try { localStorage.setItem(JUDGE_KEY, JSON.stringify(judgeCache)); } catch {} };
 
 let judgeBackend = null, judgeLoading = null;
 

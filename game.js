@@ -37,7 +37,7 @@ world.onFrame = m => {
   $('#layer').textContent = m > 0 ? layerAt(m).name : 'The Surface';
 };
 
-function show(id) { ['home', 'play', 'end'].forEach(s => { $('#' + s).hidden = s !== id; }); }
+function show(id) { ['home', 'shop', 'play', 'end'].forEach(s => { $('#' + s).hidden = s !== id; }); }
 $('#daynum').textContent = `#${DAY}`;
 
 let mode, order, idx, results, depth, timerStart, raf, locked, judging, shovels;
@@ -121,6 +121,9 @@ function finish(r, typed) {
   depth += m; digTo(depth);
 
   const t = tier(m);
+  if (r && t.level >= 4 && world.skin !== 'groundhog') { // a great answer: the disguise slips
+    setTimeout(() => { world.peek = 3; toast('Wait... is that a groundhog in there?'); }, 1300); // after the dig's layer toasts
+  }
   $('#gain').textContent = r ? `+${m.toLocaleString()} m` : 'Time!';
   $('#gain-label').textContent = r ? t.label : 'Not a scratch';
   $('#gain-label').className = `t${t.level}`;
@@ -141,12 +144,16 @@ function end() {
   const total = results.reduce((s, r) => s + r.m, 0);
   if (mode === 'daily') store.days[TODAY] = { total, results };
   else store.endlessBest = Math.max(store.endlessBest || 0, total);
+  const earned = Math.round(total / 100);
+  store.carrots = (store.carrots || 0) + earned;
   save();
   showEnd(total, results, mode === 'daily');
+  $('#earned').textContent = `+${earned} carrot${earned === 1 ? '' : 's'} for the costume closet (you have ${store.carrots}).`;
 }
 
 function showEnd(total, res, daily) {
   show('end');
+  $('#earned').textContent = '';
   $('#end-title').textContent = daily ? `Daily Digs #${DAY}` : `Endless burrow · ${res.length} answers · best ever ${(store.endlessBest || 0).toLocaleString()} m`;
   $('#final-depth').textContent = total.toLocaleString();
   $('#final-layer').textContent = total >= 7000 ? 'You dug all the way to the core!' : `Your groundhog reached the ${layerAt(Math.max(1, total)).name}`;
@@ -201,6 +208,37 @@ canRunAI().then(ok => {
   if (!ok) { $('#ai-status').textContent = "This browser can't run the AI judge, so Wikipedia judges alone. Chrome or Edge on a computer gets the AI."; return; }
   if (localStorage.getItem('daily-digs:judge-ready')) wakeJudge(); // cached: wake it now
 });
+
+// ---------- costume closet ----------
+world.skin = SKINS[store.skin] ? store.skin : 'groundhog';
+// players from before the closet existed get carrots for the digs they already did
+if (store.carrots == null) store.carrots = Object.values(store.days).reduce((s, d) => s + Math.round(d.total / 100), 0);
+function renderShop() {
+  const owned = new Set(['groundhog', ...(store.owned || [])]);
+  $('#carrots').textContent = store.carrots || 0;
+  $('#skins').innerHTML = Object.entries(SKINS).map(([id, k]) => {
+    const btn = world.skin === id ? '<button class="btn primary" disabled>Wearing</button>'
+      : owned.has(id) ? `<button class="btn ghost" data-wear="${id}">Wear</button>`
+      : `<button class="btn primary" data-buy="${id}" ${(store.carrots || 0) < k.cost ? 'disabled' : ''}>${k.cost} carrots</button>`;
+    return `<li><canvas width="22" height="22" data-skin="${id}"></canvas><div><b>${esc(k.name)}</b><small>${esc(k.blurb)}</small></div>${btn}</li>`;
+  }).join('');
+  document.querySelectorAll('#skins canvas').forEach(c => c.getContext('2d').drawImage(skinImgs(c.dataset.skin).sit, 0, 0));
+}
+$('#skins').addEventListener('click', e => {
+  const buy = e.target.dataset.buy, wear = e.target.dataset.wear || buy;
+  if (buy) {
+    if ((store.carrots || 0) < SKINS[buy].cost) return;
+    store.carrots -= SKINS[buy].cost;
+    store.owned = [...(store.owned || []), buy];
+  }
+  if (!wear) return;
+  world.skin = store.skin = wear; save(); renderShop();
+  toast(wear === 'groundhog' ? 'Back to being a groundhog.' : `Now a totally real ${SKINS[wear].name.toLowerCase()}.`);
+});
+const openShop = () => { renderShop(); show('shop'); };
+$('#open-shop').addEventListener('click', openShop);
+$('#open-shop2').addEventListener('click', openShop);
+$('#shop-back').addEventListener('click', home);
 
 $('#start-daily').addEventListener('click', () => startDig('daily'));
 $('#start-practice').addEventListener('click', () => startDig('endless'));

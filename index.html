@@ -37,8 +37,17 @@
       </ol>
       <button class="btn primary" id="start-daily" type="button">Start today's dig</button>
       <button class="btn ghost" id="start-practice" type="button">Endless burrow</button>
+      <button class="btn ghost" id="open-shop" type="button">Costume closet</button>
       <p class="hints" id="ai-status"></p>
       <div class="stats" id="stats"></div>
+    </section>
+
+    <section id="shop" class="card" hidden>
+      <h2>Costume closet</h2>
+      <p class="tag">Every 100 m you dig earns a carrot. Spend them on disguises. Dig well enough and the disguise might slip...</p>
+      <p class="carrots"><b id="carrots">0</b> carrots</p>
+      <ul class="skins" id="skins"></ul>
+      <button class="btn ghost" id="shop-back" type="button">Back</button>
     </section>
 
     <section id="play" class="card" hidden>
@@ -73,8 +82,10 @@
       <div class="grid" id="grid" aria-hidden="true"></div>
       <ul class="recap" id="recap"></ul>
       <p id="finds" class="finds"></p>
+      <p id="earned" class="finds"></p>
       <button class="btn primary" id="share" type="button">Share result</button>
       <button class="btn ghost" id="again" type="button">Endless burrow</button>
+      <button class="btn ghost" id="open-shop2" type="button">Costume closet</button>
       <p class="next" id="next-dig"></p>
       <div class="stats" id="end-stats"></div>
     </section>

@@ -131,9 +131,9 @@ function meters(rarity, answer) {
 // Rarity label.
 function tier(m) {
   if (!m) return { level: 0, label: 'Not a scratch' };
-  if (m < 153) return { level: 1, label: 'One in a molehill' };
-  if (m < 446) return { level: 2, label: 'One in a hole lot' };
-  if (m < 739) return { level: 3, label: 'One in a burrillion' };
+  if (m < 153) return { level: 1, label: 'Common as dirt' };
+  if (m < 446) return { level: 2, label: 'Groundhog approved' };
+  if (m < 739) return { level: 3, label: 'Deep dig' };
   if (m < 940) return { level: 4, label: 'One in a chuckillion' };
   return { level: 5, label: 'One in a groundhogillion' };
 }

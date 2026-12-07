@@ -8,7 +8,7 @@ A free, open-source, ad-free daily word game. Your groundhog saw its shadow, so 
 
 - **7 prompts a day, 20 seconds each**: "Name a fruit", "Name something with stripes"...
 - Say what everybody says and you barely scratch the dirt. Say something rare and you dig deep.
-- Every answer gets a rank: *One in a molehill*, *One in a hole lot*, *One in a burrillion*, *One in a chuckillion*, and the rarest, **One in a groundhogillion**.
+- Every answer gets a rank: *Common as dirt*, *Groundhog approved*, *Deep dig*, *One in a chuckillion*, and the rarest, **One in a groundhogillion**.
 - **Endless burrow**: prompts never stop. Run out of time three times and you're out of shovels.
 - Dig through 9 zones, from Frozen Topsoil to The Core, and turn up 13 finds along the way.
 - Tap the groundhog for a boop.

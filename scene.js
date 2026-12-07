@@ -106,6 +106,97 @@ const SPR = {
     '..KqqqKKKKKKKKKKqqqK..',
     '..KKKKK........KKKKK..',
   ],
+  // worm costume: a pink segmented suit, no ears, no paws
+  wormSide: [
+    '............................',
+    '............................',
+    '............................',
+    '............................',
+    '............................',
+    '....................KKKKK...',
+    '...............KKKKKqFqqqK..',
+    '...........KKKKqqqFqqFqqqqK.',
+    '..KKKKKKKKKqFqqQQQFffFfzeffK',
+    '.KqFqqFqqFqfFfQQQQFffFfeeffK',
+    '.KfFffFffFffFfQQQQFffFfffffK',
+    '.KfFffFffFffFfQQQQFffFfffRRK',
+    '.KfFffFffFffFfQQQQFffFffffK.',
+    '.KfFffFffFffFfQQQQFffFfffK..',
+    '.KfFffFffFffFfQKKKKKKKKKK...',
+    '.KfFffFffFfKKKK.............',
+    '..KKKKKKKKK.................',
+    '............................',
+    '............................',
+    '............................',
+  ],
+  wormSideA: [
+    '............................',
+    '............................',
+    '............................',
+    '............................',
+    '............................',
+    '............................',
+    '........KKKKKKKKKK..........',
+    '.....KKKqFqqFqqqqqKKKKKKK...',
+    '..KKKqFqfFffFfQQQQFqqFqqqK..',
+    '.KqFqfFffFffFfQQQQFffFqqqqK.',
+    '.KfFffFffFffFfQQQQFffFfzeffK',
+    '.KfFffFffFffFfQQQQFffFfeeffK',
+    '.KfFffFffFffFfQQQQFffFfffffK',
+    '.KfFffFffFffFfQQQQFffFfffRRK',
+    '.KfFffFfKKKKKKKKKKFffFffffK.',
+    '.KfFfKKK..........KKfFfffK..',
+    '..KKK...............KKKKK...',
+    '............................',
+    '............................',
+    '............................',
+  ],
+  wormSideB: [
+    '............................',
+    '............................',
+    '............................',
+    '............................',
+    '............................',
+    '............................',
+    '..KKKKKKKKK.................',
+    '.KqFqqFqqFqKKKK.....KKKKK...',
+    '.KfFffFffFfqFqqKKKKKqFqqqK..',
+    '.KfFffFffFffFfQqqqFqqFqqqqK.',
+    '.KfFffFffFffFfQQQQFffFfzeffK',
+    '.KfFffFffFffFfQQQQFffFfeeffK',
+    '.KfFffFffFffFfQQQQFffFfffffK',
+    '.KfFffFffFffFfQQQQFffFfffRRK',
+    '..KKKKKKKKKfFfQQQQFffFffffK.',
+    '...........KKKKQQQFffFfffK..',
+    '...............KKKKKKKKKK...',
+    '............................',
+    '............................',
+    '............................',
+  ],
+  wormSit: [
+    '..........KK..........',
+    '........KKffKK........',
+    '.......KffffffK.......',
+    '......KqfffffffK......',
+    '.....KqqffffffffK.....',
+    '.....KqqffffffffK.....',
+    '.....KqzefffzeffK.....',
+    '.....KqeefffeeffK.....',
+    '.....KqqffffffffK.....',
+    '.....KRqffnfffRfK.....',
+    '.....KqqfKfKffffK.....',
+    '.....KqqffffffffK.....',
+    '.....KQQQQQQQQQQK.....',
+    '.....KQQQQQQQQQQK.....',
+    '.....KqqffffffffK.....',
+    '.KKKKKFFFFFFFFFFKKKKK.',
+    'KffFffFffFffFffFKfFffK',
+    'KffFffFffFffFffFffFffK',
+    'KffFffFffFffFffFffFffK',
+    'KffFffFffFffFffFffFffK',
+    'KffFffFffFffFffFffFffK',
+    '.KKKKKKKKKKKKKKKKKKKK.',
+  ],
   heart: ['.RR.RR.', 'RzRRRRR', 'RRRRRRR', '.RRRRR.', '..RRR..', '...R...'],
   carrot: ['..gG.g..', '...gGg..', '..kgGk..', '.koook..', '.kooook.', '.koook..', '..kook..', '..kook..', '...kok..', '...kk...'],
   door: ['...kkkk...', '..khhhhk..', '.khHhhHhk.', '.khHhhHhk.', 'khhHhhHhhk', 'khhHhhHyhk', 'khhHhhHhhk', 'khhHhhHhhk', 'khhHhhHhhk', 'kkkkkkkkkk'],
@@ -134,9 +225,59 @@ function bakeSprite(rows, recolor) {
   return c;
 }
 const IMG = Object.fromEntries(Object.entries(SPR).map(([k, v]) => [k, bakeSprite(v)]));
-// blink: happy closed eyes (^ ^)
-IMG.sitBlink = bakeSprite(SPR.sit.map((r, i) => (i === 5 || i === 6 ? r.replace(/[ez]/g, 'f') : i === 7 ? r.replace(/e/g, 'K') : r)));
+// blink: happy closed eyes (^ ^): eye rows go to fur, the lowest eye row becomes a dark line
+const blinkRows = rows => {
+  const eyes = rows.map((r, i) => (/[ez]/.test(r) ? i : -1)).filter(i => i >= 0), last = eyes[eyes.length - 1];
+  return rows.map((r, i) => (i === last ? r.replace(/[ez]/g, 'K') : eyes.includes(i) ? r.replace(/[ez]/g, 'f') : r));
+};
+IMG.sitBlink = bakeSprite(blinkRows(SPR.sit));
 IMG.shadow = bakeSprite(SPR.sit, 'rgba(40,52,90,0.28)');
+
+// ---------- costumes ----------
+// The groundhog dresses up and pretends to be something else. Each costume recolors the plush
+// (map: palette char -> color) and adds a pattern on the fur. Eyes, nose and blush stay groundhog.
+// snow leopard: long fluffy tail curled over its back (replaces the groundhog's stubby tail)
+const LEOPARD_TAIL = ['.KKKK..', 'KFFFFK.', 'KFKKFFK', 'KFK..K.', 'KFFKKKK'];
+const withTail = rows => rows.map((r, y) => (y < 5 ? LEOPARD_TAIL[y] + r.slice(7) : r));
+// rosettes: little broken diamonds of dark fur, scattered on an offset grid
+function rosette(x, y, w) {
+  if (w === 28 ? x >= 17 : y <= 11 && x >= 3 && x <= 18) return null; // keep the face clean
+  const j = Math.round((y - 2) / 5), cy = 5 * j + 2, o = (j & 1) * 4;
+  const cx = Math.round((x - o) / 8) * 8 + o, dx = x - cx, dy = y - cy;
+  if (Math.abs(dx) + Math.abs(dy) !== 1) return null;
+  return dx === ((cx + cy) % 3) - 1 && dy === 0 ? null : '#55555e'; // leave one gap so it reads as a ring
+}
+const SKINS = {
+  groundhog: { name: 'Just a groundhog', cost: 0, blurb: 'No disguise. Bold.' },
+  worm: { name: 'Worm', cost: 25, blurb: 'Totally a worm. Worms dig. Nothing to see here.',
+    map: { K: '#7a2a3a', f: '#f2939f', F: '#d06a7a', q: '#f9b8c1', Q: '#e2707f', n: '#7a2a3a' },
+    rows: { side: SPR.wormSide, sideA: SPR.wormSideA, sideB: SPR.wormSideB, sit: SPR.wormSit } },
+  leopard: { name: 'Snow leopard', cost: 60, blurb: 'A fearsome snow leopard. That happens to burrow.',
+    map: { K: '#3d3d44', f: '#ebe8df', F: '#c9c5b8', q: '#f7f5ef', Q: '#ffffff', n: '#d98a96' },
+    pattern: rosette, rows: { side: withTail(SPR.side), sideA: withTail(SPR.sideA), sideB: withTail(SPR.sideB) } },
+};
+const FUR = new Set('fFqQ');
+function costume(rows, skin) {
+  const k = SKINS[skin];
+  if (!k || !k.map) return bakeSprite(rows);
+  const c = document.createElement('canvas'); c.width = rows[0].length; c.height = rows.length;
+  const x = c.getContext('2d');
+  rows.forEach((row, y) => [...row].forEach((ch, i) => {
+    if (ch === '.') return;
+    x.fillStyle = (FUR.has(ch) && k.pattern && k.pattern(i, y, row.length)) || k.map[ch] || PAL[ch];
+    x.fillRect(i, y, 1, 1);
+  }));
+  return c;
+}
+const skinCache = {};
+function skinImgs(skin) {
+  const R = (SKINS[skin] && SKINS[skin].rows) || {};
+  const sit = R.sit || SPR.sit;
+  return skinCache[skin] ||= {
+    side: costume(R.side || SPR.side, skin), sideA: costume(R.sideA || SPR.sideA, skin), sideB: costume(R.sideB || SPR.sideB, skin),
+    sit: costume(sit, skin), sitBlink: costume(blinkRows(sit), skin),
+  };
+}
 
 // ---------- zones ----------
 const LAYERS = [
@@ -211,7 +352,7 @@ const TILES = LAYERS.map((l, i) => {
   return ctx.createPattern(c, 'repeat');
 });
 
-const world = { boop: 0, hog: null, shown: 0, target: 0, started: false, cam: 0, particles: [], t: 0, onFind: null, onLayer: null, lastLayer: null, found: 0 };
+const world = { skin: 'groundhog', peek: 0, boop: 0, hog: null, shown: 0, target: 0, started: false, cam: 0, particles: [], t: 0, onFind: null, onLayer: null, lastLayer: null, found: 0 };
 function digTo(m) { world.target = m; if (SCENE_REDUCED) world.shown = m; }
 function resetWorld(m = 0, started = false) {
   Object.assign(world, { shown: m, target: m, started, particles: [], lastLayer: m ? layerAt(m).name : null, found: findsAbove(m).length });
@@ -322,13 +463,13 @@ function drawDecor(top, bot) {
 
 // circle spans for the tunnel brush
 const span = r => Array.from({ length: r * 2 + 1 }, (_, i) => { const dy = i - r; return [dy, Math.round(Math.sqrt(r * r - dy * dy))]; });
-const RIM = span(10), HOLE = span(9);
+const RIM = span(14), HOLE = span(13); // roomy enough for a chubby groundhog
 function drawTunnel(top, m) {
   if (!world.started || m <= 0) return;
   const from = Math.max(0, (top - SURFACE) / PX - 40);
   for (const [brush, col] of [[RIM, '#000000aa'], [HOLE, '#140c07']]) {
     ctx.fillStyle = col;
-    for (let k = from; k <= m; k += 5) {
+    for (let k = from; k <= m + 4; k += 5) {
       const cx = pathX(k), cy = wy(k);
       for (const [dy, w] of brush) ctx.fillRect(cx - w, cy + dy, w * 2 + 1, 1);
     }
@@ -350,6 +491,8 @@ function drawFinds(top, bot) {
 
 function drawGroundhog(gx, gy, digging) {
   const boop = world.boop = Math.max(0, world.boop - 1 / 60);
+  const peek = world.peek = Math.max(0, world.peek - world.dt); // seconds, any refresh rate
+  const look = skinImgs(world.skin);
   if (!world.started) {
     const blink = boop > 0 || (world.t % 4) > 3.85;
     // slow breathing squish, plus a big squash when booped
@@ -358,19 +501,25 @@ function drawGroundhog(gx, gy, digging) {
     // he saw his shadow
     ctx.save(); ctx.translate(gx, SURFACE - 2); ctx.transform(1, 0, -0.9, 0.5, 0, 0);
     ctx.drawImage(IMG.shadow, 0, -22); ctx.restore();
-    ctx.drawImage(blink ? IMG.sitBlink : IMG.sit, x, y, w, h);
+    ctx.drawImage(blink ? look.sitBlink : look.sit, x, y, w, h);
     if (boop > 0) ctx.drawImage(IMG.heart, gx - 3 + Math.round(Math.sin(boop * 12)), y - 9 - Math.round((1 - boop) * 10));
     world.hog = { x, y, w, h };
     return;
   }
   const f = digging ? Math.floor(world.t * 12) % 2 : -1;
-  const img = f < 0 ? IMG.side : f ? IMG.sideA : IMG.sideB;
+  const key = f < 0 ? 'side' : f ? 'sideA' : 'sideB';
   const x = gx - 14, y = gy - 12 + (digging && f ? 1 : 0);
   // face the way the tunnel is heading
   if (digging) world.face = pathX(world.shown + 30) < gx ? -1 : 1;
   if (world.face < 0) { ctx.save(); ctx.translate(2 * gx, 0); ctx.scale(-1, 1); }
-  ctx.drawImage(img, x, y);
+  if (peek > 0 && world.skin !== 'groundhog') {
+    // easter egg: the costume's head slips off. It was a groundhog all along.
+    ctx.drawImage(look[key], 0, 0, 14, 20, x, y, 14, 20);
+    ctx.drawImage(IMG[key], 14, 0, 14, 20, x + 14, y, 14, 20);
+    ctx.drawImage(look[key], 14, 0, 14, 8, x + 11, y - 10 - Math.round(Math.sin(peek * 3) * 2), 14, 8); // the costume head, lifted
+  } else ctx.drawImage(look[key], x, y);
   if (world.face < 0) ctx.restore();
+  if (peek > 0 && world.skin !== 'groundhog' && Math.floor(peek * 4) % 2) { rect('#ffffff', gx + 16 * (world.face || 1), y - 12, 1, 4); rect('#ffffff', gx + 16 * (world.face || 1), y - 7, 1, 1); }
   if (boop > 0) ctx.drawImage(IMG.heart, gx - 3, y - 8 - Math.round((1 - boop) * 10));
   world.hog = { x, y, w: 28, h: 20 };
 }
@@ -400,7 +549,7 @@ function drawSnow(top) {
 let lastT = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-  world.t += dt;
+  world.t += dt; world.dt = dt;
   const digging = world.shown < world.target - 0.5;
   if (digging) world.shown = Math.min(world.target, world.shown + Math.max(320, (world.target - world.shown) * 2.4) * dt);
   const m = world.shown;
