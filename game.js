@@ -481,7 +481,7 @@ function openBox(box) {
 // The show: the chest drops in and rattles harder and harder while light leaks out of the lid
 // (white at first, then the prize's rarity color: a tell), the lid blows off, the costume pops out.
 // Epic and up take over the whole screen: it goes dark, pulses, thumps (legendary, mythic), then a
-// flash, shockwaves, screen-wide rays and confetti, and the rarity slams in. Tap to skip ahead.
+// flash, shockwaves, screen-wide rays and confetti, and the rarity slams in. Tapping skips only common to rare.
 const ST_W = 88, ST_H = 104, Z = 2; // stage pixels; the chest is drawn 2x
 const RATTLE = [0.45, 0.58, 0.71, 1.2, 2, 3]; // seconds per rarity, common .. mythic
 let openRaf;
@@ -516,7 +516,8 @@ function playOpening(box, id, done) {
       parts.push({ x: cx + (Math.random() - 0.5) * 40, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.5, life: 0.5 + Math.random() * 0.8, c: colors[i % colors.length], s: Math.random() < 0.3 ? 2 : 1 });
     }
   };
-  $('#opening').onclick = e => { if (e.target.closest('button')) return; const t = (performance.now() - t0) / 1000; if (t < POP) t0 = performance.now() - POP * 1000; };
+  // tap skips the rattle for everyday pulls; epic and up always play the full show
+  $('#opening').onclick = e => { if (big || e.target.closest('button')) return; const t = (performance.now() - t0) / 1000; if (t < POP) t0 = performance.now() - POP * 1000; };
   x.imageSmoothingEnabled = false;
   cancelAnimationFrame(openRaf);
   const frame = now => {
