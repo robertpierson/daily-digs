@@ -334,6 +334,8 @@ const RIM = span(14), HOLE = span(13); // roomy enough for a chubby groundhog
 function drawTunnel(top, m) {
   if (!world.started || m <= 0) return;
   const from = Math.max(0, (top - SURFACE) / PX - 40);
+  ctx.save(); // the burrow is a hole in the ground: nothing of it above the snow line
+  ctx.beginPath(); ctx.rect(0, SURFACE - 1, AW, 1e6); ctx.clip();
   for (const [brush, col] of [[RIM, '#000000aa'], [HOLE, '#140c07']]) {
     ctx.fillStyle = col;
     for (let k = from; k <= m + 4; k += 5) {
@@ -341,6 +343,7 @@ function drawTunnel(top, m) {
       for (const [dy, w] of brush) ctx.fillRect(cx - w, cy + dy, w * 2 + 1, 1);
     }
   }
+  ctx.restore();
 }
 
 function drawGroundhog(gx, gy, digging) {
@@ -410,14 +413,15 @@ function frame(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   world.t += dt; world.dt = dt;
   const digging = world.shown < world.target - 0.5;
-  if (digging) world.shown = Math.min(world.target, world.shown + Math.max(320, (world.target - world.shown) * 2.4) * dt);
+  if (digging) world.shown = Math.min(world.target, world.shown + Math.max(220, (world.target - world.shown) * 1.6) * dt);
   const m = world.shown;
   const gx = pathX(m), gy = world.started ? wy(m) : SURFACE;
   const wide = innerWidth >= 900; // phones: the card fills the bottom, so the groundhog sits up top
   const camTarget = gy - AH * (wide ? (world.started ? 0.28 : 0.42)
     : world.view === 'top' ? 0.82 : world.view === 'lobby' ? 0.3 : world.started ? 0.2 : 0.21);
   world.cam += (camTarget - world.cam) * Math.min(1, dt * (SCENE_REDUCED ? 60 : 4));
-  const top = Math.round(world.cam), bot = top + AH;
+  world.shake = Math.max(0, (world.shake || 0) - dt * 8);
+  const top = Math.round(world.cam + (world.shake > 0.5 && !SCENE_REDUCED ? (Math.random() < 0.5 ? -1 : 1) : 0)), bot = top + AH;
 
   ctx.setTransform(1, 0, 0, 1, 0, -top);
   if (top < SURFACE) drawSky(top);
@@ -430,12 +434,20 @@ function frame(now) {
   const coreY = wy(7000);
   if (coreY < bot + 40) for (let r = 60; r > 0; r -= 6) rect(`rgba(255,${200 - r * 2},80,${0.06})`, 0, coreY + 60 - r, AW, r * 2);
 
-  if (digging && world.started && !SCENE_REDUCED) {
-    const l = layerAt(m);
-    for (let i = 0; i < 2; i++) world.particles.push({ x: gx + (Math.random() - 0.5) * 14, y: gy + 8, vx: (Math.random() - 0.5) * 70, vy: -20 - Math.random() * 50, life: 0.6, c: l.c[i % 3] });
+  // digging: every paw stroke flings a scoop of this layer's dirt up over the shoulders
+  const stroke = Math.floor(world.t * 10);
+  if (digging && world.started && !SCENE_REDUCED && stroke !== world.stroke) {
+    world.stroke = stroke;
+    const l = layerAt(m), side = stroke % 2 ? 1 : -1, n = 6 + ((Math.random() * 4) | 0);
+    for (let i = 0; i < n; i++) world.particles.push({ rel: true, // flies with the groundhog, which is falling fast
+      x: side * (6 + Math.random() * 4), y: 4 + Math.random() * 4,
+      vx: side * (35 + Math.random() * 70), vy: -70 - Math.random() * 70,
+      life: 0.5 + Math.random() * 0.4, s: Math.random() < 0.35 ? 2 : 1, c: l.c[i % 3], hi: l.c[2],
+    });
+    world.shake = 1; // the ground rumbles a little
   }
   world.particles = world.particles.filter(p => (p.life -= dt) > 0);
-  for (const p of world.particles) { p.vy += 200 * dt; p.x += p.vx * dt; p.y += p.vy * dt; rect(p.c, Math.round(p.x), Math.round(p.y), 1, 1); }
+  for (const p of world.particles) { p.vy += 260 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
 
   // underground it gets dark; the groundhog's burrow glows a little
   if (world.started && m > 30) {
@@ -450,6 +462,12 @@ function frame(now) {
     ctx.drawImage(img, cx - (img.width >> 1), SURFACE - 2 - img.height - hop);
   });
   drawGroundhog(gx, gy, digging);
+  for (const p of world.particles) {
+    const x = Math.round(p.x + (p.rel ? gx : 0)), y = Math.round(p.y + (p.rel ? gy : 0));
+    rect('#120a05', x + 1, y + 1, p.s || 1, p.s || 1); // tiny shadow so clods read on any layer
+    rect(p.c, x, y, p.s || 1, p.s || 1);
+    if (p.s === 2) rect(p.hi || p.c, x, y, 1, 1);
+  }
   drawSnow(top);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 

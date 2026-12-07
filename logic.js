@@ -106,6 +106,38 @@ function topicHit(q, what) {
   return mentions(q, what);
 }
 
+// Family friendly: adult answers are refused whatever the prompt. Checks the answer and Wikipedia's
+// own short description ("Portrayal of sexual subject matter"). Kept narrow so birds (blue tit, booby) still count.
+const ADULT = /\b(porn\w*|xxx|hentai|nsfw|onlyfans|erotic\w*|stripper|strip ?club|dildo|orgasm\w*|penis|vagina|blowjob|bdsm|masturbat\w*|prostitut\w*|hooker|sex|sexy|sexual|nude|nudes|nudity|fetish\w*|boobs|genital\w*)\b/i;
+const ADULT_DESC = /pornograph|sexual (act|subject|activity|content)|sex work|erotic|adult (film|video|entertainment)/i;
+const isAdult = (answer, desc) => ADULT.test(answer) || ADULT_DESC.test(desc || '');
+
+// The prompt's main noun: "Name a video game" -> "game", "Name an animal that lives underground" -> "animal".
+// null when the prompt has none ("Name something you find in a kitchen").
+const CUT = new Set(['that', 'which', 'who', 'with', 'you', 'in', 'from', 'of', 'on', 'at', 'for', 'to', 'people', 'by']);
+function headNoun(q) {
+  const w = norm(q).split(' ').slice(1); // drop "name"
+  const stop = w.findIndex(x => CUT.has(x));
+  const head = (stop < 0 ? w : w.slice(0, stop)).filter(x => x.length > 2 && !FILLER.has(x));
+  return head.length ? head[head.length - 1] : null;
+}
+// words that count as the noun ("Mole: a small burrowing mammal" is an animal)
+const KINDS = {
+  animal: ['mammal', 'bird', 'fish', 'reptile', 'insect', 'amphibian', 'species', 'genus', 'animal', 'spider', 'dog', 'cat'],
+  food: ['dish', 'cuisine', 'food', 'snack', 'dessert', 'fruit', 'vegetable', 'bread', 'cheese', 'sauce'],
+  movie: ['film', 'movie'], show: ['series', 'sitcom', 'show', 'programme', 'program'], song: ['single', 'song'],
+  brand: ['brand', 'company', 'manufacturer', 'automaker', 'corporation', 'chain', 'business'],
+  vegetable: ['vegetable', 'cultivar', 'cabbage', 'root', 'leaf', 'legume', 'crop'],
+};
+// Without the AI: the entry must name the prompt's main noun, not just any word of it.
+function headHit(q, text) {
+  const h = headNoun(q);
+  if (!h) return mentions(q, text);
+  const said = new Set(norm(text || '').split(' ').flatMap(x => [x, x.replace(/e?s$/, '')]));
+  const base = h.replace(/e?s$/, '');
+  return [h, base, ...(KINDS[base] || [])].some(x => said.has(x) || said.has(x.replace(/e?s$/, '')));
+}
+
 // Blend the AI's rarity bucket (0 = very common .. 5 = ultra rare) with how famous the thing is:
 // its Wikipedia views over 30 days. Famous things get said more. No article: the AI's call stands.
 const VIEW_STEPS = [55000, 30000, 15000, 6000, 2000];
@@ -139,4 +171,4 @@ function tier(m) {
 }
 
 if (typeof module !== 'undefined')
-  module.exports = { dateKey, dayNumber, dailyIndices, shuffled, norm, closeEnough, wordRule, topicHit, blendRarity, meters, mentions, tier, DEPTHS, PER_DAY, MAX_M };
+  module.exports = { isAdult, headNoun, headHit, dateKey, dayNumber, dailyIndices, shuffled, norm, closeEnough, wordRule, topicHit, blendRarity, meters, mentions, tier, DEPTHS, PER_DAY, MAX_M };

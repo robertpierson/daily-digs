@@ -157,6 +157,13 @@ function parseJSON(raw) {
   }
 }
 
+// No AI yet: the short description or first sentence must name what the prompt asks for,
+// or mention the prompt's topic there while the full entry names it ("Pepperoni ... pizza ... topping").
+function looseFit(q, r) {
+  const short = `${r.desc || ''} ${(r.note || '').split(/\. /)[0]}`;
+  return headHit(q, short) || (mentions(q, short) && headHit(q, r.note));
+}
+
 // -> { valid, answer, what, rarity, why }
 // Until the AI has loaded, answers are judged from the reference entry alone, so play starts instantly.
 async function judge(q, typed) {
@@ -174,16 +181,18 @@ async function judge(q, typed) {
   if (ref.found === false) return { valid: false, answer, why: 'not a real word' }; // made up: no AI needed
   if (ref.found && !word && closeEnough(typed, ref.title)) answer = ref.title.toLowerCase();
   if (!wordRule(q, answer)) return { valid: false, answer, why: "that doesn't match the rule" };
+  if (isAdult(`${typed} ${answer}`, ref.desc)) return { valid: false, answer, why: 'keep it family friendly' };
   const rated = await rate;
   const said = String(rated.what || '').split(/[;.]/)[0].trim().slice(0, 50);
-  const fit = async r => !b ? mentions(q, r.note)
+  // no AI yet: the short description or first sentence must name what the prompt asks for
+  const fit = async r => !b ? looseFit(q, r)
     : (await b.ask(FIT, `Prompt: "${q}"\nAnswer: ${answer}${said ? ` (${said})` : ''}`
       + `\nNote: ${r.note || 'none (lookup failed)'}\nIs ${answer} really ${ask}?`)).fits === 'yes'
       || (topicHit(q, said) && mentions(q, r.note)); // backstop a flaky "no" only when the reference agrees
   // word-play prompts are settled by the spelling rule plus the dictionary
   let valid = word || await fit(ref);
   if (!valid && ref.found) {
-    const alt = await otherMeaning(answer, ask);
+    const alt = await otherMeaning(answer, headNoun(q) || ask); // "mole animal" finds Mole (animal)
     if (alt?.found && await fit(alt)) { valid = true; ref = alt; }
   }
   const what = valid ? said || (ref.desc || '').split(/[,;]/)[0].slice(0, 60) : '';
