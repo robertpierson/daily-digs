@@ -129,15 +129,15 @@ const POKES = {
 };
 const S1 = p => Math.sin(p * Math.PI);
 const ANIMS = { // p: 0 -> 1 over the poke
-  squish: p => ({ sx: 1 + 0.2 * S1(p), sy: 1 - 0.22 * S1(p) }),
+  squish: p => ({ sx: 1 + 0.1 * S1(p), sy: 1 - 0.1 * S1(p) }),
   hop: p => ({ dy: -12 * S1(p) }),
   bounce: p => ({ dy: -7 * Math.abs(Math.sin(p * 3 * Math.PI)) * (1 - p * 0.5) }),
   wiggle: p => ({ rot: 0.3 * Math.sin(p * 6 * Math.PI) * (1 - p) }),
   spin: p => ({ sx: Math.cos(p * 2 * Math.PI) }),
   roll: p => ({ rot: p * 2 * Math.PI, dy: -4 * S1(p) }),
   shake: p => ({ dx: 3 * Math.sin(p * 30) * (1 - p) }),
-  grow: p => ({ sx: 1 + 0.4 * S1(p), sy: 1 + 0.4 * S1(p) }),
-  jelly: p => ({ sx: 1 + 0.25 * Math.sin(p * 5 * Math.PI) * (1 - p), sy: 1 - 0.2 * Math.sin(p * 5 * Math.PI) * (1 - p) }),
+  grow: p => ({ sx: 1 + 0.2 * S1(p), sy: 1 + 0.2 * S1(p) }),
+  jelly: p => ({ sx: 1 + 0.1 * Math.sin(p * 5 * Math.PI) * (1 - p), sy: 1 - 0.1 * Math.sin(p * 5 * Math.PI) * (1 - p) }),
   flip: p => ({ dy: -14 * S1(p), rot: p * 2 * Math.PI }),
 };
 
@@ -375,13 +375,17 @@ function drawGroundhog(gx, gy, digging) {
   ctx.save();
   ctx.translate(gx + Math.round(a.dx || 0), fy + Math.round(a.dy || 0));
   if (a.rot) { ctx.translate(0, -h / 2); ctx.rotate(a.rot); ctx.translate(0, h / 2); }
-  ctx.scale((a.sx ?? 1) * (1 + breathe * 0.05), (a.sy ?? 1) * (1 - breathe * 0.05));
+  ctx.scale(a.sx ?? 1, a.sy ?? 1);
   if (peek > 0 && look.costume && world.started) {
     // easter egg: the costume's hood slips off. It was a groundhog all along.
     const hb = img.hb, lift = 10 + Math.round(Math.sin(peek * 3) * 2);
     ctx.drawImage(img, 0, hb, w, h - hb, -(w >> 1), hb - h, w, h - hb);
     ctx.drawImage(IMG.sit, 0, 0, 22, 14, -11, hb - h - 14 + 1, 22, 14);
     ctx.drawImage(img, 0, 0, w, hb, -(w >> 1), -h - lift, w, hb);
+  } else if (breathe && !a.sx) { // breathing: the top half settles down a pixel, no stretched pixels
+    const cut = Math.round(h * 0.5);
+    ctx.drawImage(img, 0, cut, w, h - cut, -(w >> 1), cut - h, w, h - cut);
+    ctx.drawImage(img, 0, 0, w, cut, -(w >> 1), 1 - h, w, cut);
   } else ctx.drawImage(img, -(w >> 1), -h);
   ctx.restore();
   if (peek > 0 && look.costume && world.started && Math.floor(peek * 4) % 2) { rect('#ffffff', gx + 15, y - 6, 1, 4); rect('#ffffff', gx + 15, y - 1, 1, 1); }
@@ -421,6 +425,17 @@ function drawSnow(top) {
     if (y < SURFACE - 3) rect('#ffffff', x, y, 1, 1);
   }
 }
+
+// friends' names float over their heads, in their own colour
+const tagBox = document.getElementById('name-tags'), tagEls = new Map(); let tagSeen = new Set();
+function tag(p, x, y) {
+  let el = tagEls.get(p.id);
+  if (!el) { el = document.createElement('span'); tagBox.append(el); tagEls.set(p.id, el); }
+  if (el.textContent !== p.name) el.textContent = p.name;
+  el.style.color = p.color; el.style.transform = `translate(${Math.round(x * S)}px, ${Math.round((y - 2) * S)}px) translate(-50%, -100%)`;
+  tagSeen.add(p.id);
+}
+function tagsDone() { for (const [id, el] of tagEls) if (!tagSeen.has(id)) { el.remove(); tagEls.delete(id); } tagSeen = new Set(); }
 
 let lastT = performance.now();
 function frame(now) {
@@ -483,10 +498,11 @@ function frame(now) {
     ctx.fillStyle = g; ctx.fillRect(0, Math.max(top, SURFACE + 4), AW, bot - Math.max(top, SURFACE + 4));
   }
   // party: your squad waits on the snow beside you
-  if (!world.started) world.crew.forEach((skin, i) => {
-    const img = skinImgs(skin).sit, side = i % 2 ? 1 : -1, cx = gx + side * (30 + (i >> 1) * 26);
-    const hop = Math.sin(world.t * 3 + i * 1.7) > 0.8 ? 1 : 0;
-    ctx.drawImage(img, cx - (img.width >> 1), SURFACE - 2 - img.height - hop);
+  if (!world.started) world.crew.forEach((c, i) => {
+    const img = skinImgs(c.skin).sit, side = i % 2 ? 1 : -1, cx = gx + side * (30 + (i >> 1) * 26);
+    const hop = Math.sin(world.t * 3 + i * 1.7) > 0.8 ? 1 : 0, y = SURFACE - 2 - img.height - hop;
+    ctx.drawImage(img, cx - (img.width >> 1), y);
+    tag(c, cx, y - top);
   });
   // party: each friend sits at the bottom of their own burrow
   if (world.started) for (const f of world.friends || []) {
@@ -494,6 +510,7 @@ function frame(now) {
     if (fy < top - 40 || fy > bot + 40) continue; // off screen
     const fr = busy ? (Math.floor(world.t * 10 + f.off) % 2 ? img.digA : img.digB) : img.sit;
     ctx.drawImage(fr, fx - (fr.width >> 1), fy + 10 - fr.height);
+    tag(f, fx, fy + 10 - fr.height - top);
   }
   drawGroundhog(gx, gy, digging);
   for (const p of world.particles) {
@@ -511,6 +528,7 @@ function frame(now) {
     if (ln && ln !== world.lastLayer) { world.lastLayer = ln; world.onLayer && world.onLayer(ln); }
   }
   world.onFrame && world.onFrame(m);
+  tagsDone();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

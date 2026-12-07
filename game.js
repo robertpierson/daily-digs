@@ -878,6 +878,9 @@ function layoutLane() {
 addEventListener('resize', () => { layoutLane(); renderMap(); });
 
 // ---------- party map: everyone's depth on a strip at the right edge, and friends digging beside you ----------
+// every teammate gets their own colour, the same on their name tag and their map pin
+const MATE_COLORS = ['#ff7a7a', '#5cc8ff', '#7ee08a', '#c99bff', '#ff9f43', '#4de0d0', '#ff8ad8'];
+const mateColor = id => MATE_COLORS[Math.max(0, party.members.findIndex(m => m.id === id)) % MATE_COLORS.length];
 function renderMap() {
   const el = $('#party-map'), on = mode === 'party' && !!party.peer && (!$('#play').hidden || !$('#end').hidden);
   el.hidden = !on;
@@ -893,13 +896,13 @@ function renderMap() {
   const H = el.clientHeight || 400; let last = -99;
   $('#map-pins').innerHTML = [...ms].sort((a, b) => a.total - b.total).map(m => {
     const y = Math.max((m.total / max) * H, last + 30); last = y;
-    return `<div class="pin${m.id === party.me ? ' me' : ''}" style="top:${y}px"><canvas data-c="${m.skin}"></canvas><span>${esc(m.name)} · ${m.total.toLocaleString()} m</span></div>`;
+    return `<div class="pin${m.id === party.me ? ' me' : ''}" style="top:${y}px"><canvas data-c="${m.skin}"></canvas><span${m.id === party.me ? '' : ` style="color:${mateColor(m.id)}"`}>${esc(m.name)} · ${m.total.toLocaleString()} m</span></div>`;
   }).join('');
   el.querySelectorAll('canvas').forEach(c => paintCostume(c, c.dataset.c));
   // friends in tunnels next to yours, as many as fit beside you on screen
   const lane = world.lane || { c: AW / 2, w: AW }, amp = world.lane ? Math.min(lane.w * 0.05, 12) : Math.min(AW * 0.18, 40), old = world.friends || [];
   world.friends = ms.filter(m => m.id !== party.me).slice(0, 6).map((m, i) => ({
-    id: m.id, skin: m.skin, m: m.total, shown: old.find(f => f.id === m.id)?.shown, off: (i % 2 ? 1 : -1) * (34 + (i >> 1) * 32),
+    id: m.id, skin: m.skin, name: m.name, color: mateColor(m.id), m: m.total, shown: old.find(f => f.id === m.id)?.shown, off: (i % 2 ? 1 : -1) * (34 + (i >> 1) * 32),
   })).filter(f => Math.abs(f.off) + amp + 16 < lane.w / 2); // only as many as fit beside you
 }
 function renderBoard() {
@@ -931,7 +934,7 @@ function renderParty() {
   $('#party-start').textContent = `Start the party dig (${d.name}, ${d.time}s)`;
   $('#party-wait').hidden = lead;
   $('#party-wait').textContent = `Waiting for ${party.members.find(m => m.id === party.leader)?.name || 'the leader'} (leader) to start...`;
-  world.crew = party.members.filter(m => m.id !== party.me).map(m => m.skin).slice(0, 6);
+  world.crew = party.members.filter(m => m.id !== party.me).slice(0, 6).map(m => ({ id: m.id, skin: m.skin, name: m.name, color: mateColor(m.id) }));
   renderBoard();
 }
 $('#party-pick').innerHTML = `<option value="mix">Mixed bag</option>` + Object.entries(PACKS).map(([id, p]) => `<option value="${id}">${esc(p.name)}</option>`).join('');

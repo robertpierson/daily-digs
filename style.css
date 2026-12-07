@@ -18,6 +18,8 @@ body {
 /* pixel font only for big display text; small text stays readable */
 h1, h2, .gain, .final, .depth b, .label span, .stats b, #time, .brand { font-family: 'Pixelify Sans', monospace; }
 #scene { position: fixed; top: 0; left: 0; image-rendering: pixelated; image-rendering: crisp-edges; }
+#name-tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#name-tags span { position: absolute; left: 0; top: 0; font: 800 13px/1 'Nunito', system-ui, sans-serif; padding: 3px 6px; border-radius: 4px; background: rgba(26, 15, 8, 0.75); white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 
 .hud {
   position: fixed; top: 0; left: 0; right: 0;
