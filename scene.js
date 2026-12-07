@@ -351,6 +351,14 @@ function drawTunnel(top, m, off = 0) {
   ctx.restore();
 }
 
+// standing on the snow: a long shadow from the sun plus a soft dent right under the feet
+function standing(cx, w, hop = 0) {
+  ctx.save(); ctx.translate(cx, SURFACE - 1); ctx.transform(1, 0, -0.9, 0.5, 0, 0);
+  ctx.drawImage(IMG.shadow, 0, -22); ctx.restore();
+  const r = Math.round(w * 0.42) - hop * 2;
+  for (const [dy, k, a] of [[-1, 0.8, 0.22], [0, 1, 0.3], [1, 0.7, 0.18]]) rect(`rgba(40,52,90,${a})`, cx - Math.round(r * k), SURFACE - 1 + dy, Math.round(r * k) * 2 + 1, 1);
+}
+
 function drawGroundhog(gx, gy, digging) {
   const boop = world.boop = Math.max(0, world.boop - world.dt * 1.1);
   const peek = world.peek = Math.max(0, world.peek - world.dt); // seconds, any refresh rate
@@ -363,12 +371,9 @@ function drawGroundhog(gx, gy, digging) {
   const img = f < 0 ? (wink ? look.sitWink : blink ? look.sitBlink : look.sit) : f ? look.digA : look.digB;
   const w = img.width, h = img.height;
   // feet: on the snow, or near the bottom of the tunnel
-  const fy = world.started ? gy + 10 + (f > 0 ? 1 : 0) : SURFACE - 2;
+  const fy = world.started ? gy + 10 + (f > 0 ? 1 : 0) : SURFACE - 1; // feet pressed into the snow
   const x = gx - (w >> 1), y = fy - h;
-  if (!world.started) { // he saw his shadow
-    ctx.save(); ctx.translate(gx, SURFACE - 2); ctx.transform(1, 0, -0.9, 0.5, 0, 0);
-    ctx.drawImage(IMG.shadow, 0, -22); ctx.restore();
-  }
+  if (!world.started) standing(gx, w); // he saw his shadow
   // breathing squish at rest, then the costume's own poke animation on top
   const breathe = !digging && Math.sin(world.t * 2.2) > 0.55 ? 1 : 0;
   const a = boop > 0 ? ANIMS[anim](1 - boop) : {};
@@ -501,7 +506,8 @@ function frame(now) {
   if (!world.started) world.crew.forEach((c, i) => {
     const look = skinImgs(c.skin), img = (world.t + i * 1.3) % 4 > 3.85 ? look.sitBlink : look.sit; // they blink too
     const side = i % 2 ? 1 : -1, cx = gx + side * (30 + (i >> 1) * 26);
-    const hop = Math.sin(world.t * 3 + i * 1.7) > 0.8 ? 1 : 0, y = SURFACE - 2 - img.height - hop;
+    const hop = Math.sin(world.t * 3 + i * 1.7) > 0.8 ? 1 : 0, y = SURFACE - 1 - img.height - hop;
+    standing(cx, img.width, hop);
     ctx.drawImage(img, cx - (img.width >> 1), y);
     const hp = (world.t + i * 1.9) % 6; // now and then a little heart floats up from a friend
     if (hp < 1.2) { ctx.globalAlpha = hp > 0.8 ? (1.2 - hp) / 0.4 : 1; ctx.drawImage(IMG.heart, cx - side * 12 - (IMG.heart.width >> 1) + Math.round(Math.sin(hp * 6) * 2), y - 6 - Math.round(hp * 18)); ctx.globalAlpha = 1; }
