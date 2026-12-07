@@ -1,15 +1,24 @@
 # Daily Digs
 
-A free, open-source, ad-free daily word game about a groundhog digging toward the center of the earth.
-
-**Play:** https://robertpierson.github.io/daily-digs/
+A free, open-source, ad-free daily word game. Your groundhog saw its shadow, so it's digging instead. Every rare answer takes it deeper.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Frobertpierson%2Fdaily-digs)
 
-- **7 prompts a day, 20 seconds each** ("Name a fruit", "Name something with stripes"…)
-- Obvious answers barely scratch the dirt. **Rare answers dig deep** (up to 1,000 m per prompt).
-- Everyone gets the same daily dig. Reach 7,000 m to hit the core.
-- Unlimited practice digs. Stats and streaks saved in your browser. No accounts, no ads, no tracking.
+## How to play
+
+- **7 prompts a day, 20 seconds each**: "Name a fruit", "Name something with stripes"...
+- Say what everybody says and you barely scratch the dirt. Say something rare and you dig deep.
+- Every answer gets odds ("about 1 in 340 people would say that") and a rank, from *One in a handful* down to **One in a groundhog**.
+- Dig through 9 zones, from Frozen Topsoil to The Core, and turn up 13 finds along the way.
+- Everyone gets the same daily dig. Unlimited practice burrows. Streaks are saved in your browser. No accounts, ads or tracking.
+
+## How rarity works
+
+1. **Answers you can give** (~12,900): a hand-written core list per prompt (`prompts.js`) plus thousands more pulled from [WordNet](https://wordnet.princeton.edu/), an open English dictionary (`bank.js`).
+2. **How rare each answer is**: a local AI model, [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct), reads each prompt and scores how likely a person is to give each answer. That score is blended with how common the word is in everyday English. It runs once, offline, on a dev machine, and the result is baked into `bank.js`, so players never download a model and everyone gets identical scores.
+3. **Depth**: the ranked list becomes odds on a Zipf curve, and the odds become meters on a log scale.
+
+Typos are forgiven: one slip for short words, two or three for long ones (`pinapple`, `girafe`, `missisippi`).
 
 ## Run locally
 
@@ -17,33 +26,31 @@ No build step. Any static server works:
 
 ```sh
 python -m http.server 5173
-# open http://localhost:5173
 ```
 
-Run the logic checks:
+Logic checks: `node test.js`
+
+## Rebuild the answer bank
 
 ```sh
-node test.js
+pip install nltk wordfreq
+python tools/expand.py            # WordNet -> tools/extras.json
+cd tools && npm install
+node score.mjs                    # local AI scores (resumable, ~1 hour on a laptop CPU)
+node build.mjs                    # -> bank.js
 ```
 
-## How it works
+To add a prompt, add a line to `prompts.js` (most common answers first), map it to WordNet roots in `tools/expand.py` if it fits, and rebuild.
+
+## Files
 
 | File | What |
 |------|------|
-| `prompts.js` | Prompt pool. Each answer list is ordered most common → rarest. `/` separates aliases. |
-| `logic.js` | Answer matching (plurals, spacing, typos), scoring, daily prompt rotation. |
-| `game.js` | Canvas scene (strata, tunnel, groundhog) + UI. |
+| `prompts.js` | Prompts and hand-curated common answers |
+| `bank.js` | Generated: extra answers ranked by AI and word frequency |
+| `logic.js` | Matching, autocorrect, odds, depth, daily rotation |
+| `scene.js` | Pixel-art renderer: surface, strata, tunnel, sprites, finds |
+| `game.js` | UI and game flow |
+| `tools/` | Offline bank builders (not needed to play or deploy) |
 
-Rarity is a hand-curated ranking, not live player data. Adding a prompt = add one line to `prompts.js` and run `node test.js`.
-
-## Contributing
-
-PRs welcome, especially new prompts and missing answers. Keep lists ordered from most common to rarest.
-
-## Deploy
-
-Static site, deploys to Vercel with zero config.
-
-Inspired by rare-answer daily trivia games. Not affiliated with any of them.
-
-MIT licensed.
+Inspired by rare-answer daily trivia games. Not affiliated with any of them. MIT licensed. Word data: WordNet 3.0 (Princeton license), wordfreq (MIT; data CC BY-SA 4.0).

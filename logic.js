@@ -59,22 +59,33 @@ function variants(s) {
   return v;
 }
 
-function lev(a, b) {
-  if (Math.abs(a.length - b.length) > 2) return 9;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+// Typo distance: insert/delete/swap-letter/transpose each cost 1. Stops early past `max`.
+function typoDist(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let pp = null, prev = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     const cur = [i];
-    for (let j = 1; j <= b.length; j++)
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    prev = cur;
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (pp && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, pp[j - 2] + 1);
+      cur[j] = v; rowMin = Math.min(rowMin, v);
+    }
+    if (rowMin > max) return max + 1;
+    pp = prev; prev = cur;
   }
   return prev[b.length];
 }
 
-function prepare(p) {
+// How many typos we forgive, by word length.
+const typoTolerance = len => (len <= 3 ? 0 : len <= 6 ? 1 : len <= 10 ? 2 : 3);
+
+// p: { q, a } from prompts.js; extra: generated answers from bank.js (appended, rarer).
+function prepare(p, extra = '') {
   const seen = new Set();
   const answers = [];
-  for (const entry of p.a.split(',')) {
+  for (const entry of (extra ? `${p.a},${extra}` : p.a).split(',')) {
     const aliases = entry.split('/').map(s => s.trim()).filter(Boolean);
     const keys = new Set(aliases.flatMap(a => [...variants(a)]));
     if ([...keys].some(k => seen.has(k))) continue; // duplicate: first (more common) wins
@@ -84,39 +95,53 @@ function prepare(p) {
   return { q: p.q, answers };
 }
 
-// Returns { rank, display } or null.
+// Returns { rank, display, fixed } or null. `fixed` = matched through autocorrect.
 function match(prepared, input) {
-  const iv = variants(input);
-  const base = norm(input).replace(/ /g, '');
-  if (!base) return null;
+  const iv = [...variants(input)];
+  if (!iv[0]) return null;
   const { answers } = prepared;
   for (let r = 0; r < answers.length; r++)
-    for (const k of iv) if (answers[r].keys.has(k)) return { rank: r, display: answers[r].display };
-  // typo forgiveness
-  const tol = base.length >= 9 ? 2 : base.length >= 5 ? 1 : 0;
+    for (const k of iv) if (answers[r].keys.has(k)) return { rank: r, display: answers[r].display, fixed: false };
+  // autocorrect: closest answer within tolerance; ties go to the more common answer
+  const tol = typoTolerance(iv[0].length);
   if (!tol) return null;
   let best = null, bestD = tol + 1;
-  answers.forEach((a, r) => a.bases.forEach(b => {
-    const d = lev(base, b);
-    if (d < bestD) { bestD = d; best = { rank: r, display: a.display }; }
-  }));
+  for (let r = 0; r < answers.length && bestD > 1; r++)
+    for (const b of answers[r].bases) {
+      if (typoTolerance(b.length) === 0) continue;
+      for (const k of iv) {
+        // 2+ typos only count if the first letter matches (people rarely fumble it)
+        const max = k[0] === b[0] ? bestD - 1 : Math.min(1, bestD - 1);
+        const d = typoDist(k, b, max);
+        if (d <= max) { bestD = d; best = { rank: r, display: answers[r].display, fixed: true }; }
+      }
+    }
   return best;
 }
 
-function meters(rank, n) {
-  const frac = n > 1 ? rank / (n - 1) : 1;
-  return Math.round(50 + (MAX_M - 50) * Math.pow(frac, 0.85));
+// Estimated odds that a random person gives this answer: Zipf curve over the ranked list.
+function odds(rank, n) {
+  let H = 0;
+  for (let k = 1; k <= n; k++) H += 1 / k;
+  return Math.round((rank + 1) * H);
 }
 
-// How rare a dig was. Top tier: one in a groundhog.
+// Depth from odds on a log scale: about 1 in 3 -> 10 m ... 1 in 8,000+ -> 1,000 m.
+const LO = Math.log10(3), HI = Math.log10(8000);
+function meters(rank, n) {
+  const f = (Math.log10(odds(rank, n)) - LO) / (HI - LO);
+  return Math.round(Math.min(MAX_M, Math.max(10, MAX_M * f)));
+}
+
+// Rarity label. Bands line up with odds of ~1 in 10 / 100 / 1,000 / 5,000.
 function tier(m) {
   if (!m) return { level: 0, label: 'Not a scratch' };
-  if (m < 250) return { level: 1, label: 'One in a handful' };
-  if (m < 500) return { level: 2, label: 'One in a hundred' };
-  if (m < 750) return { level: 3, label: 'One in a thousand' };
-  if (m < 900) return { level: 4, label: 'One in a million' };
+  if (m < 153) return { level: 1, label: 'One in a handful' };
+  if (m < 446) return { level: 2, label: 'One in a hundred' };
+  if (m < 739) return { level: 3, label: 'One in a thousand' };
+  if (m < 940) return { level: 4, label: 'One in a million' };
   return { level: 5, label: 'One in a groundhog' };
 }
 
 if (typeof module !== 'undefined')
-  module.exports = { dateKey, dayNumber, dailyIndices, shuffled, norm, variants, prepare, match, meters, tier, PER_DAY, MAX_M };
+  module.exports = { dateKey, dayNumber, dailyIndices, shuffled, norm, variants, prepare, match, odds, meters, tier, PER_DAY, MAX_M };

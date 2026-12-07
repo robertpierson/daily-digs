@@ -7,11 +7,11 @@
   <meta name="description" content="Free, open-source, ad-free daily word game. Give rare answers and your groundhog digs deeper.">
   <meta property="og:title" content="Daily Digs">
   <meta property="og:description" content="Rare answers dig deeper. A new dig every day.">
-  <meta name="theme-color" content="#2a170b">
+  <meta name="theme-color" content="#24150c">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -19,7 +19,7 @@
 
   <header class="hud">
     <button class="brand" id="home-btn" type="button">Daily Digs <span id="daynum"></span></button>
-    <div class="depth" aria-live="off"><b id="depth">0</b><span> m</span><small id="layer">Surface</small></div>
+    <div class="depth"><b id="depth">0</b> m<small id="layer">The Surface</small></div>
   </header>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -27,20 +27,21 @@
   <main>
     <section id="home" class="card">
       <h1>Daily Digs</h1>
-      <p class="tag">Rare answers dig deeper.</p>
+      <p class="tag">He saw his shadow. Six more weeks of digging.</p>
       <ol class="how">
-        <li><b>7 prompts</b> a day, <b>20 seconds</b> each.</li>
-        <li>Obvious answer? A shallow scratch. <b>Rare answer? Deep dig.</b></li>
-        <li>Same dig for everyone. Get your groundhog to the core.</li>
+        <li><b>7 prompts</b>, <b>20 seconds</b> each.</li>
+        <li>Say what everybody says? A shallow scratch.</li>
+        <li>Say something rare? <b>Dig deep.</b> Rarest of all: <b>one in a groundhog</b>.</li>
+        <li>Same dig for everyone. Can you reach the core?</li>
       </ol>
       <button class="btn primary" id="start-daily" type="button">Start today's dig</button>
-      <button class="btn ghost" id="start-practice" type="button">Practice dig (unlimited)</button>
+      <button class="btn ghost" id="start-practice" type="button">Practice burrow</button>
       <div class="stats" id="stats"></div>
     </section>
 
     <section id="play" class="card" hidden>
       <div class="row">
-        <span id="qnum" class="qnum">Dig 1 of 7</span>
+        <span id="qnum" class="qnum">Prompt 1 of 7</span>
         <span class="time"><span id="time">20</span>s</span>
       </div>
       <div class="timer"><div id="bar"></div></div>
@@ -48,13 +49,14 @@
 
       <form id="answer-form" autocomplete="off">
         <label for="answer" class="sr">Your answer</label>
-        <input id="answer" type="text" maxlength="40" placeholder="Type something rare…" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+        <input id="answer" type="text" maxlength="40" placeholder="Type something rare..." autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
         <button class="btn primary" type="submit">Dig</button>
       </form>
       <p id="feedback" class="feedback" role="alert"></p>
 
       <div id="reveal" hidden>
-        <div class="gain"><span id="gain">+0 m</span> <em id="gain-label"></em></div>
+        <div class="gain"><span id="gain">+0 m</span></div>
+        <p class="label"><span id="gain-label"></span></p>
         <p id="your"></p>
         <p class="hints" id="hints"></p>
         <button class="btn primary" id="next" type="button">Keep digging</button>
@@ -67,17 +69,20 @@
       <p id="final-layer" class="tag"></p>
       <div class="grid" id="grid" aria-hidden="true"></div>
       <ul class="recap" id="recap"></ul>
+      <p id="finds" class="finds"></p>
       <button class="btn primary" id="share" type="button">Share result</button>
-      <button class="btn ghost" id="again" type="button">Practice dig</button>
+      <button class="btn ghost" id="again" type="button">Practice burrow</button>
       <p class="next" id="next-dig"></p>
       <div class="stats" id="end-stats"></div>
     </section>
   </main>
 
-  <footer><a href="https://github.com/robertpierson/daily-digs" target="_blank" rel="noopener">Open source</a> · no ads, no tracking</footer>
+  <footer><a href="https://github.com/robertpierson/daily-digs" target="_blank" rel="noopener">Open source</a> · no ads · no tracking</footer>
 
   <script src="prompts.js"></script>
+  <script src="bank.js"></script>
   <script src="logic.js"></script>
+  <script src="scene.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
