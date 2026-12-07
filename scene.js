@@ -1,4 +1,4 @@
-// Daily Digs pixel-art scene: snowy surface, strata, tunnel, groundhog, finds.
+// Daily Digs pixel-art scene: snowy surface, strata, tunnel, groundhog.
 // Everything is drawn at low resolution (1 art pixel = S screen pixels) and scaled up crisp.
 
 const SCENE_REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -14,73 +14,6 @@ const PAL = {
 };
 
 const SPR = {
-  // side-view digger: chubby plush in profile, paws paddling the dirt
-  side: [
-    '...............KKK..........',
-    '..............KfffKKKK......',
-    '..............KfRfffffKK....',
-    '..KK...KKKKKKKKfRfffffffK...',
-    '.KFFKKKfffffffKfffffzefffK..',
-    'KFFFKfqqqqqfffffffffeeKfffK.',
-    'KFFFffqqqqqfffffffffeeffffK.',
-    '.KFfffffffffffffffffffffQnnK',
-    '.KfffffffffffffffffffffQQQQK',
-    '.KfffffffffffffffffRRfQQQQQK',
-    '.KffffffffffffffffffffQQQQQK',
-    '.KfffffffffffffffffffffQQwK.',
-    '.KFfffffffffffffffFfffffKK..',
-    '..KfffffffffffffffffffKK....',
-    '...KfffffQQQQQQQfKKKKfffK...',
-    '....KFffQQQQQQQQK..KfffffK..',
-    '...KFFFFQQQQQQKK....KQfQK...',
-    '...KQQFFKKKKKK.......KKK....',
-    '....KKKK....................',
-    '............................',
-  ],
-  sideA: [
-    '...............KKK..........',
-    '..............KfffKKKK......',
-    '..............KfRfffffKK....',
-    '..KK...KKKKKKKKfRfffffffK...',
-    '.KFFKKKfffffffKfffffzefffK..',
-    'KFFFKfqqqqqfffffffffeeKfffK.',
-    'KFFFffqqqqqfffffffffeeffffK.',
-    '.KFfffffffffffffffffffffQnnK',
-    '.KfffffffffffffffffffffQQQQK',
-    '.KfffffffffffffffffRRfQQQQQK',
-    '.KffffffffffffffffffffQQQQQK',
-    '.KfffffffffffffffffffffQQwK.',
-    '.KFfffffffffffffffFfffffKK..',
-    '..KfffffffffffffffffffKfffK.',
-    '...KfffffQQQQQQQfKKKKKfffffK',
-    '....KFffQQQQQQQQK.....KQfQK.',
-    '...KFFFFQQQQQQKK.......KKK..',
-    '...KQQFFKKKKKK..............',
-    '....KKKK....................',
-    '............................',
-  ],
-  sideB: [
-    '...............KKK..........',
-    '..............KfffKKKK......',
-    '..............KfRfffffKK....',
-    '..KK...KKKKKKKKfRfffffffK...',
-    '.KFFKKKfffffffKfffffzefffK..',
-    'KFFFKfqqqqqfffffffffeeKfffK.',
-    'KFFFffqqqqqfffffffffeeffffK.',
-    '.KFfffffffffffffffffffffQnnK',
-    '.KfffffffffffffffffffffQQQQK',
-    '.KfffffffffffffffffRRfQQQQQK',
-    '.KffffffffffffffffffffQQQQQK',
-    '.KfffffffffffffffffffffQQwK.',
-    '.KFfffffffffffffffFfffffKK..',
-    '..KfffffffffffffffffffKK....',
-    '...KfffffQQQQQQQfKKKKKK.....',
-    '....KFffQQQQQQQQK..KfffK....',
-    '...KFFFFQQQQQQKK..KfffffK...',
-    '...KQQFFKKKKKK.....KQfQK....',
-    '....KKKK............KKK.....',
-    '............................',
-  ],
   // sitting up on the snow, hugging its tummy
   sit: [
     '.......KKKKKKKK.......',
@@ -107,19 +40,21 @@ const SPR = {
     '..KKKKK........KKKKK..',
   ],
   heart: ['.RR.RR.', 'RzRRRRR', 'RRRRRRR', '.RRRRR.', '..RRR..', '...R...'],
-  carrot: ['..gG.g..', '...gGg..', '..kgGk..', '.koook..', '.kooook.', '.koook..', '..kook..', '..kook..', '...kok..', '...kk...'],
-  door: ['...kkkk...', '..khhhhk..', '.khHhhHhk.', '.khHhhHhk.', 'khhHhhHhhk', 'khhHhhHyhk', 'khhHhhHhhk', 'khhHhhHhhk', 'khhHhhHhhk', 'kkkkkkkkkk'],
-  pot: ['..kkkkkk..', '..kpppPk..', '...kppk...', '..kppppk..', '.kppPPppk.', 'kppppppPPk', 'kpPPppppPk', '.kppppPPk.', '..kppppk..', '...kkkk...'],
-  boot: ['..kkkk....', '..khhk....', '..khhk....', '..khhk....', '..khhk....', '..khhhkk..', '.khhhhhhk.', 'khhhhhhhhk', 'kHHHHHHHHk', '.kkkkkkkk.'],
-  ammonite: ['...kkkk...', '..kssssk..', '.ksSSSSsk.', 'ksSkkkSSsk', 'ksSksSkSsk', 'ksSkSSkSsk', 'ksSSkkSSsk', '.ksSSSSsk.', '..kssssk..', '...kkkk...'],
-  skull: ['...kkkkkkk....', '..kcccccccck..', '.kcckkccccccck', 'kcccekccccccck', 'kcccccccccccck', 'kccckckckckcck', '.kcwkwkwkwkwk.', '..kkkkkkkkkk..'],
+  // tap emotes (one per costume)
+  star: ['...y...', '..yyy..', 'yyyyyyy', '.yyyyy.', '.yy.yy.', '.y...y.'],
+  fish: ['.uuu..u', 'uuuuuuu', 'uzuuuuu', '.uuu..u'],
+  cheese: ['....yyy', '..yyyyy', 'yyyYyyy', 'yyyyyyy', 'yYyyyYy'],
+  carrot: ['..g.g..', '...g...', '..ooo..', '..ooo..', '...o...'],
+  snowflake: ['...u...', '.u.u.u.', '..uuu..', 'uuuzuuu', '..uuu..', '.u.u.u.', '...u...'],
+  flame: ['...m...', '..mm...', '..mMm..', '.mMMm..', '.mMMMm.', '..mmm..'],
+  bone: ['zz...zz', '.zzzzz.', 'zz...zz'],
+  leaf: ['....gg.', '..ggGg.', '.gGgg..', 'gGgg...', '.g.....'],
+  coin: ['..yyy..', '.yYyYy.', '.yYyYy.', '.yYyYy.', '..yyy..'],
+  sparkle: ['...v...', '..vzv..', 'vvzzzvv', '..vzv..', '...v...'],
+  fly: ['z.k.z', '.zkz.', '..k..'],
+  crown: ['y.y.y', 'yyyyy', 'yryry', 'yyyyy'],
+  acorn: ['..P..', '.PPP.', 'ppppp', '.ppp.', '..p..'],
   chest: ['..kkkkkkkk..', '.khhhhhhhhk.', 'khhhhhhhhhhk', 'kyyyyyyyyyyk', 'khhhhyyhhhhk', 'khhhhkkhhhhk', 'khhhhhhhhhhk', 'kyyyyyyyyyyk', 'kHHHHHHHHHHk', 'kkkkkkkkkkkk'],
-  tablet: ['.kkkkkk.', 'kssssssk', 'ksSSsSsk', 'kssssssk', 'ksSsSSsk', 'kssssssk', 'ksSSsSsk', 'kssssssk', 'kSSSSSSk', '.kkkkkk.'],
-  tusk: ['kk..........', 'kcck........', '.kccck......', '..kcccck....', '...kccccckk.', '....kkccccck', '......kkkkk.'],
-  crystal: ['....kk....', '...kuuk...', '...kuUk...', '..kuuUUk..', '..kuuUUk..', '..kuuUUk..', '.kkuuUUk..', 'kvvkuUUkk.', 'kvVvkUkuuk', 'kvVvkkuuUk', '.kvvk.kuUk', '..kk...kk.'],
-  shroom: ['..kkkk..', '.kxzxxk.', 'kxxxxzxk', 'kkkkkkkk', '...kck..', '...kck..', '..kccck.', '..kkkkk.'],
-  salamander: ['..........kk..', 'kk...kkkkkmMk.', 'kmkkkmmmmmmmek', '.kmmmmkmmkmmk.', '..kk.k.kk.kk..'],
-  egg: ['..kkkk..', '.kmMmmk.', 'kmmmrmmk', 'kmrmmmMk', 'kmmmmrmk', 'kmMmmmmk', 'kmmrmmmk', '.kmmmmk.', '..kkkk..'],
 };
 
 function bakeSprite(rows, recolor, pal = PAL) {
@@ -142,14 +77,23 @@ const blinkRows = rows => {
 IMG.sitBlink = bakeSprite(blinkRows(SPR.sit));
 IMG.shadow = bakeSprite(SPR.sit, 'rgba(40,52,90,0.28)');
 
-// ---------- costumes ----------
-// The groundhog dresses up as other animals. Art lives in costumes.js (made by tools/costumes.py).
-// The buck teeth always poke out: it's a groundhog in a suit.
-IMG.side.ax = 14; IMG.side.ay = 12; IMG.sideA.ax = IMG.sideB.ax = 14; IMG.sideA.ay = IMG.sideB.ay = 12;
+// ---------- digging frames + costumes ----------
+// Underground the groundhog faces us too, paddling its paws up and down.
+const stampRows = (rows, art, x, y) => rows.map((r, i) => {
+  const a = art[i - y];
+  return a ? [...r].map((ch, j) => (j >= x && j < x + a.length && a[j - x] !== '.' ? a[j - x] : ch)).join('') : r;
+});
+const NO_PAWS = SPR.sit.map((r, i) => (i >= 13 && i <= 16 ? SPR.sit[12] : r));
+const PAW = ['.KK.', 'KqqK', 'KqqK', '.KK.'];
+IMG.digA = bakeSprite(stampRows(stampRows(NO_PAWS, PAW, 0, 10), PAW, 18, 10)); // paws up
+IMG.digB = bakeSprite(stampRows(stampRows(NO_PAWS, PAW, 2, 16), PAW, 16, 16)); // paws scooping low
+IMG.sit.hb = IMG.sitBlink.hb = IMG.digA.hb = IMG.digB.hb = 14;
+
+// Costume art lives in costumes.js (made by tools/costumes.py). The buck teeth always poke out.
 function bakeArt(a, blink) {
   let rows = a.rows;
   if (blink) { // close the eyes: everything but the bottom row of each eye becomes face
-    const eye = Object.keys(a.pal).find(k => a.pal[k] === a.eye);
+    const eye = Object.keys(a.pal).find(k => a.pal[k] === a.eyeColor);
     rows = rows.map((r, y) => [...r].map((ch, x) => {
       const below = (rows[y + 1] || '')[x];
       if ((ch === eye || a.pal[ch] === '#ffffff') && below === eye) {
@@ -160,18 +104,38 @@ function bakeArt(a, blink) {
     }).join(''));
   }
   const c = bakeSprite(rows, null, a.pal);
-  c.ax = a.ax; c.ay = a.ay;
+  c.hb = a.hb;
   return c;
 }
 const skinCache = {};
 function skinImgs(skin) {
   const a = typeof COSTUME_ART !== 'undefined' && COSTUME_ART[skin];
-  if (!a) return { side: IMG.side, sideA: IMG.sideA, sideB: IMG.sideB, sit: IMG.sit, sitBlink: IMG.sitBlink };
-  return skinCache[skin] ||= {
-    side: bakeArt(a.side), sideA: bakeArt(a.sideA), sideB: bakeArt(a.sideB),
-    sit: bakeArt(a.sit), sitBlink: bakeArt(a.sit, true), head: a.head,
-  };
+  if (!a) return IMG;
+  const e = { ...a.sit, eyeColor: a.eye };
+  return skinCache[skin] ||= { sit: bakeArt(a.sit), sitBlink: bakeArt(e, true), digA: bakeArt(a.digA), digB: bakeArt(a.digB), costume: true };
 }
+
+// tap animations: every costume moves its own way and pops its own emote
+const POKES = {
+  groundhog: ['squish', 'heart'], mouse: ['hop', 'cheese'], cat: ['wiggle', 'fish'], bunny: ['bounce', 'carrot'],
+  raccoon: ['roll', 'star'], beaver: ['jelly', 'acorn'], hamster: ['spin', 'cheese'], penguin: ['wiggle', 'snowflake'],
+  husky: ['shake', 'bone'], snowyhusky: ['hop', 'snowflake'], polar: ['jelly', 'fish'], arcticfox: ['spin', 'snowflake'],
+  leopard: ['grow', 'star'], fox: ['flip', 'leaf'], redpanda: ['roll', 'leaf'], dragon: ['shake', 'flame'],
+  unicorn: ['flip', 'sparkle'], golden: ['spin', 'coin'], frog: ['bounce', 'fly'], koala: ['wiggle', 'leaf'], royal: ['grow', 'crown'],
+};
+const S1 = p => Math.sin(p * Math.PI);
+const ANIMS = { // p: 0 -> 1 over the poke
+  squish: p => ({ sx: 1 + 0.2 * S1(p), sy: 1 - 0.22 * S1(p) }),
+  hop: p => ({ dy: -12 * S1(p) }),
+  bounce: p => ({ dy: -7 * Math.abs(Math.sin(p * 3 * Math.PI)) * (1 - p * 0.5) }),
+  wiggle: p => ({ rot: 0.3 * Math.sin(p * 6 * Math.PI) * (1 - p) }),
+  spin: p => ({ sx: Math.cos(p * 2 * Math.PI) }),
+  roll: p => ({ rot: p * 2 * Math.PI, dy: -4 * S1(p) }),
+  shake: p => ({ dx: 3 * Math.sin(p * 30) * (1 - p) }),
+  grow: p => ({ sx: 1 + 0.4 * S1(p), sy: 1 + 0.4 * S1(p) }),
+  jelly: p => ({ sx: 1 + 0.25 * Math.sin(p * 5 * Math.PI) * (1 - p), sy: 1 - 0.2 * Math.sin(p * 5 * Math.PI) * (1 - p) }),
+  flip: p => ({ dy: -14 * S1(p), rot: p * 2 * Math.PI }),
+};
 
 // ---------- zones ----------
 const LAYERS = [
@@ -187,23 +151,6 @@ const LAYERS = [
 ];
 const layerAt = m => LAYERS.find(l => m < l.to);
 const layerStart = l => { const i = LAYERS.indexOf(l); return i ? LAYERS[i - 1].to : 0; };
-
-const FINDS = [
-  { m: 130, name: 'a lost carrot', img: 'carrot', side: 1 },
-  { m: 520, name: "a mole's front door", img: 'door', side: -1 },
-  { m: 1050, name: 'an ancient clay pot', img: 'pot', side: 1 },
-  { m: 1400, name: 'somebody\'s old boot', img: 'boot', side: -1 },
-  { m: 1850, name: 'an ammonite fossil', img: 'ammonite', side: 1 },
-  { m: 2300, name: 'a dinosaur skull', img: 'skull', side: -1 },
-  { m: 2800, name: 'a pirate chest', img: 'chest', side: 1 },
-  { m: 3300, name: 'a mystery stone tablet', img: 'tablet', side: -1 },
-  { m: 3900, name: 'a mammoth tusk', img: 'tusk', side: 1 },
-  { m: 4800, name: 'a giant crystal', img: 'crystal', side: -1 },
-  { m: 5300, name: 'glowing mushrooms', img: 'shroom', side: 1 },
-  { m: 6000, name: 'a lava salamander', img: 'salamander', side: -1 },
-  { m: 6600, name: 'a dragon egg', img: 'egg', side: 1 },
-];
-const findsAbove = m => FINDS.filter(f => f.m <= m);
 
 // ---------- canvas ----------
 const cv = document.getElementById('scene'), ctx = cv.getContext('2d');
@@ -238,6 +185,11 @@ const TILES = LAYERS.map((l, i) => {
     for (const [dx, dy, ww] of [[1, 0, w - 2], [0, 1, w], [1, 2, w - 2]])
       for (let o = 0; o < ww; o++) x.fillRect((cx + dx + o) % T, (cy + dy) % T, 1, 1);
   }
+  for (let k = 0; k < 4; k++) { // thin sediment streaks
+    const sx = Math.floor(r(k + 400) * T), sy = Math.floor(r(k + 450) * T), len = 6 + Math.floor(r(k + 500) * 10);
+    x.fillStyle = k % 2 ? l.c[2] : l.c[1];
+    for (let o = 0; o < len; o++) x.fillRect((sx + o) % T, sy, 1, 1);
+  }
   for (let k = 0; k < 6; k++) { // light pebbles with a shadow pixel
     const px = Math.floor(r(k + 200) * T), py = Math.floor(r(k + 260) * T);
     x.fillStyle = l.c[2]; x.fillRect(px, py, 2, 1);
@@ -246,10 +198,19 @@ const TILES = LAYERS.map((l, i) => {
   return ctx.createPattern(c, 'repeat');
 });
 
-const world = { skin: 'groundhog', peek: 0, boop: 0, hog: null, shown: 0, target: 0, started: false, cam: 0, particles: [], t: 0, onFind: null, onLayer: null, lastLayer: null, found: 0 };
+const world = { crew: [], skin: 'groundhog', peek: 0, boop: 0, hog: null, shown: 0, target: 0, started: false, cam: 0, particles: [], t: 0, onLayer: null, lastLayer: null };
+// confetti of rank-colored dirt around the groundhog (rare answers)
+function burst(color, n) {
+  if (SCENE_REDUCED || !world.hog) return;
+  const h = world.hog, cx = h.x + h.w / 2, cy = h.y + h.h / 2;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * 90;
+    world.particles.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.9 + Math.random() * 0.6, c: i % 3 ? color : '#ffffff' });
+  }
+}
 function digTo(m) { world.target = m; if (SCENE_REDUCED) world.shown = m; }
 function resetWorld(m = 0, started = false) {
-  Object.assign(world, { shown: m, target: m, started, particles: [], lastLayer: m ? layerAt(m).name : null, found: findsAbove(m).length });
+  Object.assign(world, { shown: m, target: m, started, particles: [], lastLayer: m ? layerAt(m).name : null });
 }
 
 const flakes = Array.from({ length: 50 }, (_, i) => ({ x: hash(i, 1), y: hash(i, 2), s: 0.3 + hash(i, 3) * 0.7 }));
@@ -289,17 +250,32 @@ function drawSky(top) {
   });
 }
 
+// layer seams: soft waves instead of random jaggies
+const edge = (i, x) => (i ? Math.round(Math.sin(x / 11 + i * 1.7) * 2.5 + Math.sin(x / 29 + i * 4.1) * 3.5) : 0);
 function drawStrata(top, bot) {
   LAYERS.forEach((l, i) => {
-    const y0 = wy(layerStart(l)), y1 = l.to === Infinity ? bot + 2 : wy(l.to) + 4;
-    if (y0 - 4 > bot || y1 < top) return;
-    const jag = x => (i ? Math.floor(hash(x >> 1, i) * 4) : 0);
+    const y0 = wy(layerStart(l)), y1 = l.to === Infinity ? bot + 8 : wy(l.to) + 8;
+    if (y0 - 8 > bot || y1 < top) return;
     ctx.fillStyle = TILES[i];
     for (let x = 0; x < AW; x++) {
-      const ys = Math.max(top, y0 + jag(x));
+      const ys = Math.max(top, y0 + edge(i, x));
       ctx.fillRect(x, ys, 1, Math.min(bot, y1) - ys);
     }
-    if (i && y0 + 4 >= top) for (let x = 0; x < AW; x++) rect(LAYERS[i - 1].c[1], x, y0 + jag(x) - 1, 1, 1);
+    // each band darkens a step at a time toward its bottom, like stacked sediment
+    if (l.to !== Infinity) for (let k = 1; k < 4; k++) {
+      const ya = Math.round(y0 + ((y1 - 8 - y0) * k) / 4);
+      if (ya < bot && y1 > top) rect('rgba(0,0,0,0.06)', 0, Math.max(top, ya), AW, Math.min(bot, y1) - Math.max(top, ya));
+    }
+    if (!i || y0 + 10 < top || y0 - 10 > bot) return;
+    // seam: dark rim, then the upper layer crumbles into this one
+    const up = LAYERS[i - 1];
+    for (let x = 0; x < AW; x++) {
+      const e = y0 + edge(i, x);
+      rect(up.c[1], x, e - 1, 1, 1);
+      if (x % 2 === 0) rect(up.c[0], x, e, 1, 1);
+      if (x % 3 === 1) rect(up.c[0], x, e + 1, 1, 1);
+      if (x % 5 === 2) rect(up.c[1], x, e + 3, 1, 1);
+    }
   });
   // snow cap + burrow mound
   if (top < SURFACE + 6) {
@@ -370,54 +346,44 @@ function drawTunnel(top, m) {
   }
 }
 
-function drawFinds(top, bot) {
-  for (const f of FINDS) {
-    const y = wy(f.m);
-    if (y < top - 20 || y > bot + 20) continue;
-    const img = IMG[f.img], x = pathX(f.m) + f.side * 22 - (img.width >> 1);
-    const lit = world.shown >= f.m;
-    ctx.globalAlpha = lit ? 1 : 0.35;
-    ctx.drawImage(img, x, y - (img.height >> 1));
-    ctx.globalAlpha = 1;
-    if (lit && Math.sin(world.t * 4 + f.m) > 0.85) rect('#ffffff', x + img.width - 2, y - (img.height >> 1), 1, 1);
-  }
-}
-
 function drawGroundhog(gx, gy, digging) {
-  const boop = world.boop = Math.max(0, world.boop - 1 / 60);
+  const boop = world.boop = Math.max(0, world.boop - world.dt * 1.1);
   const peek = world.peek = Math.max(0, world.peek - world.dt); // seconds, any refresh rate
-  const look = skinImgs(world.skin), dressed = !!look.head;
-  if (!world.started) {
-    const blink = boop > 0 || (world.t % 4) > 3.85;
-    // slow breathing squish, plus a big squash when booped
-    const sq = boop > 0.6 ? 2 : boop > 0 || Math.sin(world.t * 2.2) > 0.55 ? 1 : 0;
-    const img = blink ? look.sitBlink : look.sit;
-    const w = img.width + sq * 2, h = img.height - sq, x = gx - (img.width >> 1) - sq, y = SURFACE - 2 - h;
-    // he saw his shadow
+  const look = skinImgs(world.skin), [anim, emote] = POKES[world.skin] || POKES.groundhog;
+  const blink = boop > 0 || (world.t % 4) > 3.85;
+  const f = world.started && digging ? Math.floor(world.t * 10) % 2 : -1;
+  const img = f < 0 ? (blink ? look.sitBlink : look.sit) : f ? look.digA : look.digB;
+  const w = img.width, h = img.height;
+  // feet: on the snow, or near the bottom of the tunnel
+  const fy = world.started ? gy + 10 + (f > 0 ? 1 : 0) : SURFACE - 2;
+  const x = gx - (w >> 1), y = fy - h;
+  if (!world.started) { // he saw his shadow
     ctx.save(); ctx.translate(gx, SURFACE - 2); ctx.transform(1, 0, -0.9, 0.5, 0, 0);
     ctx.drawImage(IMG.shadow, 0, -22); ctx.restore();
-    ctx.drawImage(img, x, y, w, h);
-    if (boop > 0) ctx.drawImage(IMG.heart, gx - 3 + Math.round(Math.sin(boop * 12)), y - 9 - Math.round((1 - boop) * 10));
-    world.hog = { x, y, w, h };
-    return;
   }
-  const f = digging ? Math.floor(world.t * 12) % 2 : -1;
-  const key = f < 0 ? 'side' : f ? 'sideA' : 'sideB', img = look[key];
-  const bob = digging && f ? 1 : 0, x = gx - img.ax, y = gy - img.ay + bob;
-  // face the way the tunnel is heading
-  if (digging) world.face = pathX(world.shown + 30) < gx ? -1 : 1;
-  if (world.face < 0) { ctx.save(); ctx.translate(2 * gx, 0); ctx.scale(-1, 1); }
-  if (peek > 0 && dressed) {
-    // easter egg: the costume's head slips off. It was a groundhog all along.
-    const H = look.head, lift = 9 + Math.round(Math.sin(peek * 3) * 2);
-    ctx.drawImage(img, 0, 0, H, img.height, x, y, H, img.height);
-    ctx.drawImage(IMG[key], 14, 0, 14, 20, x + H, gy - 12 + bob, 14, 20);
-    ctx.drawImage(img, H, 0, img.width - H, img.ay + 5, x + H - 1, y - lift, img.width - H, img.ay + 5);
-  } else ctx.drawImage(img, x, y);
-  if (world.face < 0) ctx.restore();
-  if (peek > 0 && dressed && Math.floor(peek * 4) % 2) { const ex = gx + 18 * (world.face || 1); rect('#ffffff', ex, y - 14, 1, 4); rect('#ffffff', ex, y - 9, 1, 1); }
-  if (boop > 0) ctx.drawImage(IMG.heart, gx - 3, y - 8 - Math.round((1 - boop) * 10));
-  world.hog = { x, y, w: img.width, h: img.height };
+  // breathing squish at rest, then the costume's own poke animation on top
+  const breathe = !digging && Math.sin(world.t * 2.2) > 0.55 ? 1 : 0;
+  const a = boop > 0 ? ANIMS[anim](1 - boop) : {};
+  ctx.save();
+  ctx.translate(gx + Math.round(a.dx || 0), fy + Math.round(a.dy || 0));
+  if (a.rot) { ctx.translate(0, -h / 2); ctx.rotate(a.rot); ctx.translate(0, h / 2); }
+  ctx.scale((a.sx ?? 1) * (1 + breathe * 0.05), (a.sy ?? 1) * (1 - breathe * 0.05));
+  if (peek > 0 && look.costume && world.started) {
+    // easter egg: the costume's hood slips off. It was a groundhog all along.
+    const hb = img.hb, lift = 10 + Math.round(Math.sin(peek * 3) * 2);
+    ctx.drawImage(img, 0, hb, w, h - hb, -(w >> 1), hb - h, w, h - hb);
+    ctx.drawImage(IMG.sit, 0, 0, 22, 14, -11, hb - h - 14 + 1, 22, 14);
+    ctx.drawImage(img, 0, 0, w, hb, -(w >> 1), -h - lift, w, hb);
+  } else ctx.drawImage(img, -(w >> 1), -h);
+  ctx.restore();
+  if (peek > 0 && look.costume && world.started && Math.floor(peek * 4) % 2) { rect('#ffffff', gx + 15, y - 6, 1, 4); rect('#ffffff', gx + 15, y - 1, 1, 1); }
+  if (boop > 0) {
+    const e = IMG[emote] || IMG.heart;
+    ctx.globalAlpha = Math.min(1, boop * 2);
+    ctx.drawImage(e, gx - (e.width >> 1) + Math.round(Math.sin(boop * 12) * 2), y - 8 - Math.round((1 - boop) * 14));
+    ctx.globalAlpha = 1;
+  }
+  world.hog = { x, y, w, h };
 }
 
 // tap the groundhog to boop it
@@ -461,7 +427,6 @@ function frame(now) {
   drawDecor(top, bot);
   drawRuler(top, bot);
   drawTunnel(top, m);
-  drawFinds(top, bot);
 
   // core glow
   const coreY = wy(7000);
@@ -474,6 +439,18 @@ function frame(now) {
   world.particles = world.particles.filter(p => (p.life -= dt) > 0);
   for (const p of world.particles) { p.vy += 200 * dt; p.x += p.vx * dt; p.y += p.vy * dt; rect(p.c, Math.round(p.x), Math.round(p.y), 1, 1); }
 
+  // underground it gets dark; the groundhog's burrow glows a little
+  if (world.started && m > 30) {
+    const dark = Math.min(0.6, 0.18 + m / 9000), g = ctx.createRadialGradient(gx, gy, 18, gx, gy, 120);
+    g.addColorStop(0, 'rgba(10,5,2,0)'); g.addColorStop(1, `rgba(10,5,2,${dark})`);
+    ctx.fillStyle = g; ctx.fillRect(0, Math.max(top, SURFACE + 4), AW, bot - Math.max(top, SURFACE + 4));
+  }
+  // party: your squad waits on the snow beside you
+  if (!world.started) world.crew.forEach((skin, i) => {
+    const img = skinImgs(skin).sit, side = i % 2 ? 1 : -1, cx = gx + side * (30 + (i >> 1) * 26);
+    const hop = Math.sin(world.t * 3 + i * 1.7) > 0.8 ? 1 : 0;
+    ctx.drawImage(img, cx - (img.width >> 1), SURFACE - 2 - img.height - hop);
+  });
   drawGroundhog(gx, gy, digging);
   drawSnow(top);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -482,8 +459,6 @@ function frame(now) {
   if (world.started) {
     const ln = m > 0 ? layerAt(m).name : null;
     if (ln && ln !== world.lastLayer) { world.lastLayer = ln; world.onLayer && world.onLayer(ln); }
-    const n = findsAbove(m).length;
-    if (n > world.found) { world.found = n; world.onFind && world.onFind(FINDS[n - 1]); }
   }
   world.onFrame && world.onFrame(m);
   requestAnimationFrame(frame);

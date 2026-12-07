@@ -128,6 +128,25 @@ SPECIES = {
     'unicorn': dict(name='Unicorn', c='#fbf7fb', sh='#ddd2e6', li='#ffffff', be='#ffffff', ln='#6a5a7a',
                     ear='pony', inner='#f6b6c8', tail='mane', eye='#2a1a30', nose='#f0a0b4',
                     horn='#f5cf5a', mane=['#ff9fb5', '#ffd27a', '#9fe0a8', '#9fc8ff', '#c9a6ff']),
+    'mouse': dict(name='Mouse', c='#b9b6c4', sh='#9590a3', li='#d8d5e0', be='#f3f0f6', ln='#4a4558',
+                  ear='mouse', inner='#f6aebd', tail='thin', tailc='#f2a2b2', eye='#1c1826', nose='#f27f97'),
+    'cat': dict(name='House cat', c='#f2a54e', sh='#d27f2c', li='#ffc479', be='#fff3e0', ln='#6e3a14',
+                ear='cat', inner='#f7b7a3', tail='cat', stripe='#c86d22', eye='#3c6a2a', nose='#f28a9a', whisk='#ffffff'),
+    'husky': dict(name='Husky', c='#8e97aa', sh='#6c7489', li='#aeb6c6', be='#ffffff', ln='#363b4a',
+                  ear='pointy', inner='#f0c0c8', tail='fluffy', tailtip='#ffffff', eye='#3d8ee0', nose='#24252c', face='husky'),
+    'snowyhusky': dict(name='Snowy husky', c='#d3dce8', sh='#aebbcc', li='#e8eef5', be='#ffffff', ln='#4d5a72',
+                       ear='pointy', inner='#d6e7f7', tail='fluffy', tailtip='#ffffff', eye='#5fd0ff', nose='#4d5a72', face='husky',
+                       frost=True),
+    'beaver': dict(name='Beaver', c='#9b6339', sh='#774826', li='#b98052', be='#d9b28a', ln='#3f2412',
+                   ear='bear', inner='#6a3f20', tail='paddle', eye='#1d1009', nose='#2a160b', bigmuzzle=True),
+    'hamster': dict(name='Hamster', c='#f0b15c', sh='#d08e3a', li='#ffcf85', be='#fffaf0', ln='#6a4418',
+                    ear='bear', inner='#f6aebd', tail=None, eye='#2a1808', nose='#f28a9a', puffs=True),
+    'frog': dict(name='Frog', c='#7fcc68', sh='#5aa84c', li='#a6e38c', be='#eaf6c8', ln='#2d5a26',
+                 ear='frog', tail=None, eye='#132410', nose='#2d5a26', face='frog'),
+    'koala': dict(name='Koala', c='#a9aeb7', sh='#878c97', li='#c8ccd3', be='#eceef1', ln='#43464f',
+                  ear='koala', inner='#eef0f3', tail=None, eye='#1c1d22', nose='#2a2b31', face='koala'),
+    'royal': dict(name='Royal groundhog', c='#bb8654', sh='#986840', li='#ddb183', be='#f8e8d0', ln='#3e2616',
+                  ear='bear', inner='#f4a3a8', tail='stub', eye='#0e0805', nose='#3b2214', crown='#f5cf5a', cape='#c8343c'),
     'golden': dict(name='Golden groundhog', c='#f4c542', sh='#c9961c', li='#fff0a0', be='#ffe88a', ln='#7a5410',
                    ear='bear', inner='#e0a828', tail='stub', eye='#3a2808', nose='#7a5410', sparkle=True),
 }
@@ -136,8 +155,8 @@ TEETH = '#ffffff'
 BLUSH = '#f4a3a8'
 
 
-def front(sp):
-    """Sitting up, facing us. 28 wide."""
+def front(sp, pose=0):
+    """Facing us. 28 wide. pose 0: paws on tummy, 1: paws up (digging), 2: paws scooping low."""
     s = Spr(28, 26 + OY)
     o = OY
     cx = 14
@@ -157,6 +176,15 @@ def front(sp):
         s.tube(P, 2.2, 2.6, c, ln, sh, li)
         for lo in (0.3, 0.55, 0.8):
             s.paint(along(P, lo, lo + 0.1), sp['ring'], over={c, sh, li})
+    elif t == 'thin':
+        s.tube([(18, o + 24), (23, o + 23.5), (25.5, o + 20), (24, o + 16.5), (25.5, o + 14)], 0.9, 0.7, sp['tailc'], ln)
+    elif t == 'cat':
+        s.tube(P, 1.4, 1.5, c, ln, sh, li)
+        for lo in (0.35, 0.6, 0.85):
+            s.paint(along(P, lo, lo + 0.06), sp['stripe'], over={c, sh, li})
+    elif t == 'paddle':
+        s.ell(22.5, o + 20.5, 3.6, 5, '#5a3a26', ln, '#44291a')
+        s.paint(lambda X, Y: X > 19.5 and ((int(X) + int(Y)) % 3 == 0), '#44291a', over={'#5a3a26'})
     elif t == 'puff':
         s.ell(21, o + 22, 2.6, 2.4, '#ffffff', ln, '#e8e0d8')
     elif t == 'dragon':
@@ -167,6 +195,9 @@ def front(sp):
             s.ell(21 + k * 0.9, o + 17 + k * 1.6, 2.3, 2.1, col, ln)
     elif t == 'stub':
         s.ell(21, o + 21, 2.5, 2, sh, ln)
+    if sp.get('cape'):
+        s.poly([(cx - 8, o + 13), (cx + 8, o + 13), (cx + 12.5, o + 26.5), (cx - 12.5, o + 26.5)], sp['cape'], ln, '#9a2228')
+        s.paint(lambda X, Y: Y > o + 25 and (int(X) % 2 == 0), '#ffffff', over={sp['cape'], '#9a2228'})  # ermine trim
     # wings behind body
     if sp.get('wings'):
         for side in (-1, 1):
@@ -195,6 +226,22 @@ def front(sp):
             b = cx + side * 5.5
             s.poly([(b - 2.2, o + 5), (b + side * 1.2, o - 0.5), (b + 2.2, o + 5)], c, ln, sh, li)
             s.poly([(b - 0.9, o + 4.4), (b + side * 0.7, o + 1.5), (b + 0.9, o + 4.4)], sp['inner'], None)
+    elif e == 'mouse':
+        for x in (cx - 8, cx + 8):
+            s.ell(x, o + 3.5, 4.3, 4, c, ln, sh, li)
+            s.ell(x, o + 3.9, 2.6, 2.4, sp['inner'], None)
+    elif e == 'cat':
+        for side in (-1, 1):
+            b = cx + side * 6.2
+            s.poly([(b - 3, o + 5.5), (b + side * 1.2, o - 1), (b + 3, o + 5.5)], c, ln, sh, li)
+            s.poly([(b - 1.4, o + 4.8), (b + side * 0.8, o + 1), (b + 1.4, o + 4.8)], sp['inner'], None)
+    elif e == 'koala':
+        for x in (cx - 9, cx + 9):
+            s.ell(x, o + 5, 4.4, 4, c, ln, sh, li)
+            s.ell(x, o + 5.4, 2.6, 2.4, sp['inner'], None)
+    elif e == 'frog':
+        for x in (cx - 5, cx + 5):
+            s.ell(x, o + 4.6, 3.6, 3.4, c, ln, sh, li)
     elif e == 'bunny':
         for side in (-1, 1):
             b = cx + side * 4.2
@@ -220,17 +267,43 @@ def front(sp):
     feet = sp.get('feet') or sp.get('socks') or c
     for x in (cx - 4.2, cx + 4.2):
         s.ell(x, o + 25, 2.8, 1.7, feet, ln, None)
-    if sp.get('face') == 'penguin':
-        for x in (cx - 8, cx + 8):
-            s.ell(x, o + 19, 1.8, 3.2, c, ln, sh)
-    else:
-        for x in (cx - 3.7, cx + 3.7):
-            paw = sp['socks'] if sp.get('face') == 'redpanda' else c
-            s.ell(x, o + 18.2, 2, 1.6, paw, ln if paw != c else sh)  # soft paw edge
+    paw = sp['socks'] if sp.get('face') == 'redpanda' else c
+    def paws():
+        if sp.get('face') == 'penguin':
+            for side in (-1, 1):
+                x, y = ((cx + side * 8, o + 19), (cx + side * 9.5, o + 14.5), (cx + side * 8.5, o + 21.5))[pose]
+                s.ell(x, y, 1.8, 3.2, c, ln, sh)
+            return
+        for side in (-1, 1):
+            x, y = ((cx + side * 3.7, o + 18.2), (cx + side * 8.6, o + 14.6), (cx + side * 6.2, o + 22.3))[pose]
+            s.ell(x, y, 2.1, 1.7, paw, ln)
+    if pose != 1:
+        paws()
     # head
     s.ell(cx, o + 10.5, 10, 8, c, ln, sh, li)
     # face markings
     f = sp.get('face')
+    if f == 'husky':
+        s.paint(lambda X, Y: ellf(cx, o + 14, 7.8, 4.6)(X, Y) or ellf(cx, o + 11, 1.4, 4)(X, Y), be, over={c, sh, li})
+        for x in (cx - 4.5, cx + 4.5):
+            s.paint(ellf(x, o + 7, 1.4, 0.9), be, over={c, sh, li})
+    elif f == 'koala':
+        s.paint(ellf(cx, o + 14.5, 5, 3.2), be, over={c, sh, li})
+    if sp.get('stripe'):
+        for x in (cx - 2, cx, cx + 2):
+            for y in (o + 3, o + 4, o + 5):
+                if not (x != cx and y == o + 5):
+                    s.px(x, y, sp['stripe'])
+        for side in (-1, 1):
+            s.px(cx + side * 9, o + 10, sp['stripe']); s.px(cx + side * 8, o + 10, sp['stripe'])
+            s.px(cx + side * 9, o + 12, sp['stripe'])
+    if sp.get('puffs'):
+        for x in (cx - 6.3, cx + 6.3):
+            s.ell(x, o + 13.6, 3.1, 2.4, be, None)
+    if sp.get('crown'):
+        s.poly([(cx - 4.5, o + 4), (cx - 4.5, o - 0.5), (cx - 2.2, o + 1.8), (cx, o - 1.8), (cx + 2.2, o + 1.8), (cx + 4.5, o - 0.5), (cx + 4.5, o + 4)],
+               sp['crown'], ln, '#d9a93a')
+        s.px(cx, o + 1.5, '#c8343c'); s.px(cx - 3, o + 2.5, '#3d8ee0'); s.px(cx + 3, o + 2.5, '#3d8ee0')
     if f == 'penguin':
         s.paint(ellf(cx, o + 12.2, 7.4, 5.6), be, over={c, sh, li})
     elif f == 'redpanda':
@@ -252,7 +325,14 @@ def front(sp):
         s.px(cx, o + 0, '#fff4c0'); s.px(cx, o + 2, '#d9a93a')
         s.px(cx + 1, o + 3, sp['mane'][0]); s.px(cx + 2, o + 3, sp['mane'][1]); s.px(cx + 2, o + 4, sp['mane'][2])  # forelock
     # muzzle
-    if sp.get('beak'):
+    if f == 'frog':
+        for x in range(cx - 4, cx + 4):
+            s.px(x, o + 13 + (1 if x in (cx - 4, cx + 3) else 0) * 0, ln)
+        s.px(cx - 5, o + 12, ln); s.px(cx + 4, o + 12, ln)
+    elif f == 'koala':
+        s.ell(cx - 0.5 + 0.5, o + 12.6, 2.2, 2.8, sp['nose'], None)
+        s.px(cx - 1, o + 11, '#5a5c66')
+    elif sp.get('beak'):
         s.poly([(cx - 3.1, o + 11.8), (cx, o + 15.2), (cx + 3.1, o + 11.8)], sp['beak'], None, '#d9822a')
     else:
         rx, ry = (4.2, 2.9) if sp.get('bigmuzzle') else (3.4, 2.4)
@@ -262,18 +342,29 @@ def front(sp):
         if sp.get('bigmuzzle'):
             s.px(cx - 1, o + 12, sp['nose']); s.px(cx, o + 12, sp['nose'])
     # the giveaway: groundhog buck teeth
-    teeth(s, cx - 1, o + (16 if sp.get('beak') else 15), ln)
+    teeth(s, cx - 1, o + (16 if sp.get('beak') or f == 'koala' else 14 if f == 'frog' else 15), ln)
+    if sp.get('whisk'):
+        for side in (-1, 1):
+            for k in range(3):
+                s.px(cx + side * (5 + k), o + 14 + (k == 2) * side * 0, sp['whisk'])
+                s.px(cx + side * (5 + k), o + 15 + (k > 0), sp['whisk'])
     # big shiny eyes
-    for x in (cx - 5, cx + 4):
+    ey = o + 3.5 if f == 'frog' else o + 9
+    for x in (cx - 5.5, cx + 4.5) if f == 'frog' else (cx - 5, cx + 4):
         for dy in range(3):
-            s.px(x, o + 9 + dy, sp['eye']); s.px(x + 1, o + 9 + dy, sp['eye'])
-        s.px(x, o + 9, '#ffffff')
+            s.px(x, ey + dy, sp['eye']); s.px(x + 1, ey + dy, sp['eye'])
+        s.px(x, ey, '#ffffff')
+    if pose == 1:
+        paws()  # paws up in front of the cheeks
     # blush
     for x in (cx - 8, cx - 7, cx + 6, cx + 7):
         s.px(x, o + 13, BLUSH)
     if sp.get('sparkle'):
         for (x, y) in ((cx - 7, o + 6), (cx + 6, o + 19), (cx - 3, o + 22)):
             s.px(x, y, '#ffffff')
+    if sp.get('frost'):
+        for (x, y) in ((cx - 7, o + 5), (cx + 7, o + 7), (cx - 5, o + 21), (cx + 5, o + 23)):
+            s.px(x, y, '#9fe6ff')
     return s
 
 
@@ -416,15 +507,13 @@ def encode(s, ax, ay):
 def build():
     out = {}
     for k, sp in SPECIES.items():
-        out[k] = {
-            'name': sp['name'],
-            'sit': encode(front(sp), 14, 26 + OY),
-            'side': encode(side(sp, 0), 17, 12 + OY),
-            'sideA': encode(side(sp, 1), 17, 12 + OY),
-            'sideB': encode(side(sp, 2), 17, 12 + OY),
-            'head': 19,  # columns >= head belong to the head (for the peek reveal)
-            'eye': sp['eye'],
-        }
+        poses = {}
+        for name, pose in (('sit', 0), ('digA', 1), ('digB', 2)):
+            spr = front(sp, pose)
+            e = encode(spr, 14, 26 + OY)
+            e['hb'] = OY + 18 - (26 + OY - e['ay'])  # head bottom row in this sprite (peek reveal)
+            poses[name] = e
+        out[k] = {'name': sp['name'], 'eye': sp['eye'], **poses}
     return out
 
 

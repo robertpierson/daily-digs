@@ -25,6 +25,15 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <main>
+    <nav class="tabs" id="tabs" aria-label="Menu">
+      <button type="button" data-tab="home" class="on">Play</button>
+      <button type="button" data-tab="packs">Packs</button>
+      <button type="button" data-tab="party">Party<i id="party-dot" hidden></i></button>
+      <button type="button" data-tab="locker">Locker</button>
+      <button type="button" data-tab="shop">Shop</button>
+      <button type="button" data-tab="pass">Pass</button>
+    </nav>
+
     <section id="home" class="card">
       <h1>Daily Digs</h1>
       <p class="tag">He saw his shadow. Six more weeks of digging.</p>
@@ -38,7 +47,6 @@
       </ol></details>
       <button class="btn primary" id="start-daily" type="button">Start today's dig</button>
       <button class="btn ghost" id="start-practice" type="button">Endless burrow</button>
-      <div class="duo"><button class="btn ghost" id="open-shop" type="button">Box shop</button><button class="btn ghost" id="open-locker" type="button">Locker</button></div>
       <p class="hints" id="ai-status"></p>
       <div class="stats" id="stats"></div>
     </section>
@@ -47,14 +55,43 @@
       <div class="row"><h2>Box shop</h2><p class="coins"><b id="coins">0</b> coins</p></div>
       <p class="hints">Earn coins on every dig: the rarer your answers, the more you get. Boxes hold costumes for your groundhog. Nobody needs to know it's a groundhog.</p>
       <div class="boxes" id="boxes"></div>
-      <div class="duo"><button class="btn ghost" id="to-locker" type="button">Locker</button><button class="btn ghost" id="shop-back" type="button">Back</button></div>
     </section>
 
     <section id="locker" class="card" hidden>
       <div class="row"><h2>Locker</h2><p class="coins" id="locker-count"></p></div>
       <p class="hints">Tap a costume to wear it. Give a great answer in costume and watch closely...</p>
       <div class="locker" id="locker-grid"></div>
-      <div class="duo"><button class="btn ghost" id="to-shop" type="button">Box shop</button><button class="btn ghost" id="locker-back" type="button">Back</button></div>
+    </section>
+
+    <section id="packs" class="card" hidden>
+      <h2>Packs</h2>
+      <p class="hints">7 prompts from one topic. You won't see a prompt again until you've played the whole pack. Half coins.</p>
+      <div class="packs" id="pack-grid"></div>
+    </section>
+
+    <section id="party" class="card" hidden>
+      <div class="row"><h2>Party</h2><p class="coins" id="party-code"></p></div>
+      <div id="party-out">
+        <p class="hints">Dig the same prompts as your friends at the same time. Deepest groundhog wins.</p>
+        <label class="field">Your name <input id="party-name" maxlength="14" placeholder="Groundhog"></label>
+        <button class="btn primary" id="party-create" type="button">Make a party</button>
+        <form id="party-join" class="join"><input id="party-code-in" maxlength="4" placeholder="CODE" autocapitalize="characters" aria-label="Party code"><button class="btn ghost" type="submit">Join</button></form>
+      </div>
+      <div id="party-in" hidden>
+        <ul class="members" id="party-members"></ul>
+        <label class="field" id="party-pick-wrap">Prompts <select id="party-pick"></select></label>
+        <button class="btn primary" id="party-start" type="button">Start the party dig</button>
+        <p class="hints" id="party-wait">Waiting for the host to start...</p>
+        <button class="btn ghost" id="party-leave" type="button">Leave party</button>
+      </div>
+      <p class="hints" id="party-status"></p>
+    </section>
+
+    <section id="pass" class="card" hidden>
+      <div class="row"><h2>Burrow Pass</h2><p class="coins"><b id="pass-streak">0</b> day streak</p></div>
+      <p class="hints">Play the daily dig days in a row. Your best streak unlocks rewards. Some costumes only come from the pass.</p>
+      <div class="pass-bar"><i id="pass-fill"></i></div>
+      <div class="pass" id="pass-list"></div>
     </section>
 
     <section id="play" class="card" hidden>
@@ -63,6 +100,7 @@
         <span class="time"><span id="time">20</span>s</span>
       </div>
       <div class="timer"><div id="bar"></div></div>
+      <ol class="board" id="party-board" hidden></ol>
       <h2 id="question">Name a fruit</h2>
 
       <form id="answer-form" autocomplete="off">
@@ -76,6 +114,8 @@
       <div id="reveal" hidden>
         <div class="gain"><span id="gain">+0 m</span></div>
         <p class="label"><span id="gain-label"></span></p>
+        <div class="ladder" id="ladder" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="ladder-names" id="ladder-names" aria-hidden="true"><span>Common as dirt</span><span>Groundhog approved</span><span>Deep dig</span><span>Burrow legend</span><span>Groundhog&shy;illion</span></div>
         <p id="your"></p>
         <p class="hints" id="hints"></p>
         <button class="btn primary" id="next" type="button">Keep digging</button>
@@ -88,11 +128,10 @@
       <p id="final-layer" class="tag"></p>
       <div class="grid" id="grid" aria-hidden="true"></div>
       <ul class="recap" id="recap"></ul>
-      <p id="finds" class="finds"></p>
+      <ol class="board big" id="party-results" hidden></ol>
       <p id="earned" class="finds"></p>
       <button class="btn primary" id="share" type="button">Share result</button>
       <button class="btn ghost" id="again" type="button">Endless burrow</button>
-      <div class="duo"><button class="btn ghost" id="open-shop2" type="button">Box shop</button><button class="btn ghost" id="open-locker2" type="button">Locker</button></div>
       <p class="next" id="next-dig"></p>
       <div class="stats" id="end-stats"></div>
     </section>
