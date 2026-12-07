@@ -499,16 +499,19 @@ function frame(now) {
   }
   // party: your squad waits on the snow beside you
   if (!world.started) world.crew.forEach((c, i) => {
-    const img = skinImgs(c.skin).sit, side = i % 2 ? 1 : -1, cx = gx + side * (30 + (i >> 1) * 26);
+    const look = skinImgs(c.skin), img = (world.t + i * 1.3) % 4 > 3.85 ? look.sitBlink : look.sit; // they blink too
+    const side = i % 2 ? 1 : -1, cx = gx + side * (30 + (i >> 1) * 26);
     const hop = Math.sin(world.t * 3 + i * 1.7) > 0.8 ? 1 : 0, y = SURFACE - 2 - img.height - hop;
     ctx.drawImage(img, cx - (img.width >> 1), y);
+    const hp = (world.t + i * 1.9) % 6; // now and then a little heart floats up from a friend
+    if (hp < 1.2) { ctx.globalAlpha = hp > 0.8 ? (1.2 - hp) / 0.4 : 1; ctx.drawImage(IMG.heart, cx - side * 12 - (IMG.heart.width >> 1) + Math.round(Math.sin(hp * 6) * 2), y - 6 - Math.round(hp * 18)); ctx.globalAlpha = 1; }
     tag(c, cx, y - top);
   });
   // party: each friend sits at the bottom of their own burrow
   if (world.started) for (const f of world.friends || []) {
     const fx = Math.round(pathX(f.shown) + f.off), fy = wy(f.shown), img = skinImgs(f.skin), busy = f.shown < f.m - 1;
     if (fy < top - 40 || fy > bot + 40) continue; // off screen
-    const fr = busy ? (Math.floor(world.t * 10 + f.off) % 2 ? img.digA : img.digB) : img.sit;
+    const fr = busy ? (Math.floor(world.t * 10 + f.off) % 2 ? img.digA : img.digB) : (world.t + f.off * 0.05) % 4 > 3.85 ? img.sitBlink : img.sit;
     ctx.drawImage(fr, fx - (fr.width >> 1), fy + 10 - fr.height);
     tag(f, fx, fy + 10 - fr.height - top);
   }
