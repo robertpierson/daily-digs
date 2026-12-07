@@ -201,7 +201,8 @@ function end() {
   save();
   showEnd(total, results, mode);
   if (mode === 'party') partyMe({ total, n: results.length, done: true });
-  $('#earned').textContent = `+${earned} coins! You have ${store.coins}. Spend them in the Shop.`;
+  const half = mode !== 'daily' ? ', half pay outside the daily' : '';
+  $('#earned').textContent = `+${earned} coins! You have ${store.coins}. Depth bonus: +${depthBonus(results)} for ${total.toLocaleString()} m (1 per ${DEPTH_STEP} m)${half}.`;
 }
 
 function showEnd(total, res, kind) {
@@ -268,7 +269,10 @@ canRunAI().then(ok => {
 // ---------- coins, boxes, locker ----------
 // Coins per answer by rank (Not a scratch .. One in a groundhogillion). Endless pays half.
 const COIN_TIER = [0, 1, 3, 6, 10, 15];
-const coinsFor = (res, daily) => { const c = res.reduce((s, r) => s + COIN_TIER[tier(r.m).level], 0); return daily ? c : Math.floor(c / 2); };
+// plus a depth bonus: 1 coin for every 150 m you dug in total, so deeper runs always pay more
+const DEPTH_STEP = 150;
+const depthBonus = res => Math.floor(res.reduce((s, r) => s + r.m, 0) / DEPTH_STEP);
+const coinsFor = (res, daily) => { const c = res.reduce((s, r) => s + COIN_TIER[tier(r.m).level], 0) + depthBonus(res); return daily ? c : Math.floor(c / 2); };
 const RARITY = {
   // sell: what a spare sells for in the Locker, always well under a box price
   common: { w: 50, color: '#d9d2c3', sell: 4 }, uncommon: { w: 28, color: '#7fd67f', sell: 8 },
