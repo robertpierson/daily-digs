@@ -6,15 +6,15 @@ A free, open-source, ad-free daily word game. Your groundhog saw its shadow, so 
 
 ## How to play
 
-- **7 prompts a day, 20 seconds each**: "Name a fruit", "Name something with stripes"...
+- **7 prompts a day, 30 seconds each (the clock pauses while the judge thinks)**: "Name a fruit", "Name something with stripes"...
 - Say what everybody says and you barely scratch the dirt. Say something rare and you dig deep.
 - Every answer gets a rank: *Common as dirt*, *Groundhog approved*, *Deep dig*, *Burrow legend*, and the rarest, **One in a groundhogillion**.
 - **Endless burrow**: prompts never stop. Run out of time three times and you're out of shovels.
 - Dig through 9 zones, from Frozen Topsoil to The Core.
 - The rank colors fill a five-step ladder after every answer. Rare answers glow, burst and shake the screen.
-- **Packs**: 7 prompts from one topic (Food & Drink, Animals, Geography, Sports & Games, Music & Movies, Science & Space, Around the House, History & Myth; 30 prompts each). A pack never repeats a prompt until you've seen all 30.
+- **Presets**: 7 prompts from one topic (Food & Drink, Animals, Geography, Sports & Games, Music & Movies, Science & Space, Around the House, History & Myth; 30 prompts each). A preset never repeats a prompt until you've seen all 30.
 - **Party**: make a party, share the 4-letter code, and up to 8 friends dig the same 7 prompts at the same time with a live scoreboard. Your squad waits beside you on the snow in their costumes.
-- **Coins, boxes and a locker**: every answer earns coins (rarer answers earn more; endless, packs and parties pay half). Spend them in the Shop:
+- **Coins, boxes and a locker**: every answer earns coins (rarer answers earn more; endless, presets and parties pay half). Spend them in the Shop:
   - **Backyard Box**: mouse, house cat, bunny, raccoon, beaver
   - **Snowy Box**: penguin, husky, polar bear, arctic fox, snowy husky, snow leopard
   - **Wild Box**: red fox, red panda, baby dragon, unicorn, and the legendary golden groundhog
@@ -54,13 +54,13 @@ python -m http.server 5173
 
 Logic checks: `node test.js`
 
-To add a daily prompt, add a line to `PROMPTS` in `prompts.js`; pack prompts live in `PACKS` in the same file. Costume art is generated: edit `tools/costumes.py`, then run `python tools/costumes.py` (add `--preview` for a PNG, needs Pillow).
+To add a daily prompt, add a line to `PROMPTS` in `prompts.js`; preset prompts live in `PACKS` in the same file. Costume art is generated: edit `tools/costumes.py`, then run `python tools/costumes.py` (add `--preview` for a PNG, needs Pillow).
 
 ## Files
 
 | File | What |
 |------|------|
-| `prompts.js` | Daily prompt pool and topic packs |
+| `prompts.js` | Daily prompt pool and topic presets |
 | `judge.js` | On-device AI judge |
 | `logic.js` | Depth, rarity names, word-play rules, daily rotation |
 | `scene.js` | Pixel-art renderer: surface, strata, tunnel, groundhog |

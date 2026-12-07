@@ -198,7 +198,7 @@ const TILES = LAYERS.map((l, i) => {
   return ctx.createPattern(c, 'repeat');
 });
 
-const world = { crew: [], skin: 'groundhog', peek: 0, boop: 0, hog: null, shown: 0, target: 0, started: false, cam: 0, particles: [], t: 0, onLayer: null, lastLayer: null };
+const world = { view: 'lobby', crew: [], skin: 'groundhog', peek: 0, boop: 0, hog: null, shown: 0, target: 0, started: false, cam: 0, particles: [], t: 0, onLayer: null, lastLayer: null };
 // confetti of rank-colored dirt around the groundhog (rare answers)
 function burst(color, n) {
   if (SCENE_REDUCED || !world.hog) return;
@@ -277,16 +277,13 @@ function drawStrata(top, bot) {
       if (x % 5 === 2) rect(up.c[1], x, e + 3, 1, 1);
     }
   });
-  // snow cap + burrow mound
+  // snow cap
   if (top < SURFACE + 6) {
     for (let x = 0; x < AW; x++) {
       const bump = Math.floor(hash(x >> 2, 7) * 2);
       rect('#f4f8fb', x, SURFACE - 3 - bump, 1, 5 + bump);
       rect('#c9d9e6', x, SURFACE + 2, 1, 1);
     }
-    const hx = pathX(0);
-    rect('#5e4330', hx - 9, SURFACE - 3, 18, 3); rect('#735239', hx - 7, SURFACE - 4, 14, 1);
-    rect('#140c07', hx - 6, SURFACE - 2, 12, 5);
   }
 }
 
@@ -417,7 +414,8 @@ function frame(now) {
   const m = world.shown;
   const gx = pathX(m), gy = world.started ? wy(m) : SURFACE;
   const wide = innerWidth >= 900; // phones: the card fills the bottom, so the groundhog sits up top
-  const camTarget = gy - AH * (world.started ? (wide ? 0.28 : 0.2) : (wide ? 0.42 : 0.21));
+  const camTarget = gy - AH * (wide ? (world.started ? 0.28 : 0.42)
+    : world.view === 'top' ? 0.82 : world.view === 'lobby' ? 0.3 : world.started ? 0.2 : 0.21);
   world.cam += (camTarget - world.cam) * Math.min(1, dt * (SCENE_REDUCED ? 60 : 4));
   const top = Math.round(world.cam), bot = top + AH;
 

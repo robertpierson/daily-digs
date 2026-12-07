@@ -1,6 +1,6 @@
 // Daily Digs UI. Scene in scene.js, logic in logic.js, AI judge in judge.js, prompts in prompts.js.
 const $ = s => document.querySelector(s);
-const TIME = 20;
+const TIME = 30; // seconds per prompt; the clock pauses while the judge thinks
 const TODAY = dateKey();
 const DAY = dayNumber(TODAY);
 const URL_SHARE = location.origin + location.pathname;
@@ -40,6 +40,8 @@ const SECTIONS = ['home', 'packs', 'party', 'locker', 'shop', 'pass', 'play', 'e
 function show(id) {
   SECTIONS.forEach(s => { $('#' + s).hidden = s !== id; });
   $('#tabs').hidden = id === 'play';
+  // phones: menu pages sit up top with the groundhog below; play keeps the card at the bottom
+  world.view = document.body.dataset.view = id === 'play' ? 'play' : ['packs', 'party', 'locker', 'shop', 'pass'].includes(id) ? 'top' : 'lobby';
   const tab = id === 'end' ? 'home' : id;
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
 }
@@ -196,10 +198,10 @@ function showEnd(total, res, kind) {
   const daily = kind === 'daily';
   show('end');
   $('#earned').textContent = '';
-  $('#end-title').textContent = daily ? `Daily Digs #${DAY}` : kind === 'pack' ? `${PACKS[pack].name} pack`
+  $('#end-title').textContent = daily ? `Daily Digs #${DAY}` : kind === 'pack' ? `${PACKS[pack].name} preset`
     : kind === 'party' ? `Party dig · code ${party.code}` : `Endless burrow · ${res.length} answers · best ever ${(store.endlessBest || 0).toLocaleString()} m`;
   $('#party-results').hidden = kind !== 'party'; renderBoard();
-  $('#again').textContent = kind === 'pack' ? `Another ${PACKS[pack].name} pack` : kind === 'party' ? 'Back to the party' : 'Endless burrow';
+  $('#again').textContent = kind === 'pack' ? `Another ${PACKS[pack].name} round` : kind === 'party' ? 'Back to the party' : 'Endless burrow';
   $('#again').onclick = () => (kind === 'pack' ? startPack(pack) : kind === 'party' ? openTab('party') : startDig('endless'));
   $('#final-depth').textContent = total.toLocaleString();
   $('#final-layer').textContent = total >= 7000 ? 'You dug all the way to the core!' : `Your groundhog reached the ${layerAt(Math.max(1, total)).name}`;
@@ -311,7 +313,7 @@ function paintCostume(c, id, locked) {
   c.width = img.width; c.height = img.height;
   const x = c.getContext('2d');
   x.drawImage(img, 0, 0);
-  if (locked) { x.globalCompositeOperation = 'source-in'; x.fillStyle = '#1a110a'; x.fillRect(0, 0, c.width, c.height); }
+  if (locked) { x.globalCompositeOperation = 'source-in'; x.fillStyle = '#5a4433'; x.fillRect(0, 0, c.width, c.height); }
 }
 function boxArt(c, box) {
   const b = bakeSprite(SPR.chest, null, { ...PAL, h: box.color, H: box.dark });
@@ -327,15 +329,18 @@ function renderShop() {
   document.querySelectorAll('#boxes canvas[data-box]').forEach(c => boxArt(c, BOXES.find(b => b.id === c.dataset.box)));
   document.querySelectorAll('#boxes canvas[data-c]').forEach(c => paintCostume(c, c.dataset.c, !store.locker[c.dataset.c]));
 }
+const RANK = Object.keys(RARITY); // common .. legendary, then pass
+const RARITY_NAME = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', epic: 'Epic', legendary: 'Legendary', pass: 'Pass only' };
 function renderLocker() {
-  const ids = Object.keys(COSTUMES), have = ids.filter(id => id === 'groundhog' || store.locker[id]);
-  $('#locker-count').textContent = `${have.length} / ${ids.length} found`;
+  const ids = Object.keys(COSTUMES).sort((a, b) => (a === 'groundhog' ? -1 : b === 'groundhog' ? 1 : RANK.indexOf(COSTUMES[a].rarity) - RANK.indexOf(COSTUMES[b].rarity)));
+  const owns = id => id === 'groundhog' || store.locker[id];
+  $('#locker-count').textContent = `${ids.filter(owns).length} / ${ids.length} found`;
   $('#locker-grid').innerHTML = ids.map(id => {
-    const own = id === 'groundhog' || store.locker[id], r = RARITY[COSTUMES[id].rarity];
-    return `<button type="button" data-wear="${id}" class="${world.skin === id ? 'on' : ''}" style="--r:${r.color}" ${own ? '' : 'disabled'}
-      title="${own || COSTUMES[id].rarity === 'pass' ? esc(COSTUMES[id].blurb) : 'Not found yet'}"><canvas data-c="${id}"></canvas>${own ? esc(costumeName(id)) : '???'}${store.locker[id] > 1 ? `<small>x${store.locker[id]}</small>` : ''}</button>`;
+    const own = owns(id), rr = COSTUMES[id].rarity, where = rr === 'pass' ? 'Burrow Pass' : BOXES.find(b => b.items.includes(id))?.name;
+    return `<button type="button" data-wear="${id}" class="${world.skin === id ? 'on' : ''}${own ? '' : ' locked'}" style="--r:${RARITY[rr].color}" ${own ? '' : 'disabled'}
+      title="${own ? esc(COSTUMES[id].blurb) : `Find it in the ${where}`}"><canvas data-c="${id}"></canvas><span>${esc(costumeName(id))}</span><em>${RARITY_NAME[rr]}</em>${store.locker[id] > 1 ? `<small>x${store.locker[id]}</small>` : ''}</button>`;
   }).join('');
-  document.querySelectorAll('#locker-grid canvas').forEach(c => paintCostume(c, c.dataset.c, !(c.dataset.c === 'groundhog' || store.locker[c.dataset.c])));
+  document.querySelectorAll('#locker-grid canvas').forEach(c => paintCostume(c, c.dataset.c, !owns(c.dataset.c)));
 }
 function wear(id) {
   world.skin = store.skin = id; save();

@@ -27,7 +27,7 @@
   <main>
     <nav class="tabs" id="tabs" aria-label="Menu">
       <button type="button" data-tab="home" class="on">Play</button>
-      <button type="button" data-tab="packs">Packs</button>
+      <button type="button" data-tab="packs">Presets</button>
       <button type="button" data-tab="party">Party<i id="party-dot" hidden></i></button>
       <button type="button" data-tab="locker">Locker</button>
       <button type="button" data-tab="shop">Shop</button>
@@ -39,7 +39,7 @@
       <p class="tag">He saw his shadow. Six more weeks of digging.</p>
       <details class="howto" id="howto"><summary>How to play</summary>
       <ol class="how">
-        <li><b>7 prompts</b>, <b>20 seconds</b> each.</li>
+        <li><b>7 prompts</b>, <b>30 seconds</b> each.</li>
         <li>Say what everybody says? A shallow scratch.</li>
         <li>Say something rare? <b>Dig deep.</b> Rarest of all: <b>one in a groundhogillion</b>.</li>
         <li>An AI judge on your device rules on every answer.</li>
@@ -64,8 +64,8 @@
     </section>
 
     <section id="packs" class="card" hidden>
-      <h2>Packs</h2>
-      <p class="hints">7 prompts from one topic. You won't see a prompt again until you've played the whole pack. Half coins.</p>
+      <h2>Presets</h2>
+      <p class="hints">Pick a topic, get 7 prompts. No repeats until you've played all 30 in a topic. Half coins.</p>
       <div class="packs" id="pack-grid"></div>
     </section>
 
@@ -97,7 +97,7 @@
     <section id="play" class="card" hidden>
       <div class="row">
         <span id="qnum" class="qnum">Prompt 1 of 7</span>
-        <span class="time"><span id="time">20</span>s</span>
+        <span class="time"><span id="time">30</span>s</span>
       </div>
       <div class="timer"><div id="bar"></div></div>
       <ol class="board" id="party-board" hidden></ol>
