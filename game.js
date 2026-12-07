@@ -899,7 +899,7 @@ function renderMap() {
   // friends in tunnels next to yours, as many as fit beside you on screen
   const lane = world.lane || { c: AW / 2, w: AW }, amp = world.lane ? Math.min(lane.w * 0.05, 12) : Math.min(AW * 0.18, 40), old = world.friends || [];
   world.friends = ms.filter(m => m.id !== party.me).slice(0, 6).map((m, i) => ({
-    id: m.id, skin: m.skin, m: m.total, shown: old.find(f => f.id === m.id)?.shown, off: (i % 2 ? 1 : -1) * (34 + (i >> 1) * 30),
+    id: m.id, skin: m.skin, m: m.total, shown: old.find(f => f.id === m.id)?.shown, off: (i % 2 ? 1 : -1) * (34 + (i >> 1) * 32),
   })).filter(f => Math.abs(f.off) + amp + 16 < lane.w / 2); // only as many as fit beside you
 }
 function renderBoard() {

@@ -336,7 +336,7 @@ function drawDecor(top, bot) {
 // circle spans for the tunnel brush
 const span = r => Array.from({ length: r * 2 + 1 }, (_, i) => { const dy = i - r; return [dy, Math.round(Math.sqrt(r * r - dy * dy))]; });
 const RIM = span(14), HOLE = span(13); // roomy enough for a chubby groundhog
-function drawTunnel(top, m) {
+function drawTunnel(top, m, off = 0) {
   if (!world.started || m <= 0) return;
   const from = Math.max(0, (top - SURFACE) / PX - 40);
   ctx.save(); // the burrow is a hole in the ground: nothing of it above the snow line
@@ -344,7 +344,7 @@ function drawTunnel(top, m) {
   for (const [brush, col] of [[RIM, '#000000aa'], [HOLE, '#140c07']]) {
     ctx.fillStyle = col;
     for (let k = from; k <= m + 4; k += 5) {
-      const cx = pathX(k), cy = wy(k);
+      const cx = pathX(k) + off, cy = wy(k);
       for (const [dy, w] of brush) ctx.fillRect(cx - w, cy + dy, w * 2 + 1, 1);
     }
   }
@@ -451,6 +451,10 @@ function frame(now) {
   drawStrata(top, bot);
   drawDecor(top, bot);
   drawRuler(top, bot);
+  if (world.started) for (const f of world.friends || []) { // party: friends' own burrows run beside yours, to their real depth
+    f.shown = (f.shown ?? f.m ?? 0) + ((f.m || 0) - (f.shown ?? f.m ?? 0)) * Math.min(1, dt * 2);
+    drawTunnel(top, f.shown, f.off);
+  }
   drawTunnel(top, climbing ? Math.max(m, world.hole || 0) : m); // the hole stays while you climb out
 
   // core glow
@@ -484,13 +488,12 @@ function frame(now) {
     const hop = Math.sin(world.t * 3 + i * 1.7) > 0.8 ? 1 : 0;
     ctx.drawImage(img, cx - (img.width >> 1), SURFACE - 2 - img.height - hop);
   });
-  // party: friends dig right beside you (their real depths are on the map at the right edge)
+  // party: each friend sits at the bottom of their own burrow
   if (world.started) for (const f of world.friends || []) {
-    f.shown = (f.shown ?? f.m ?? 0) + ((f.m || 0) - (f.shown ?? f.m ?? 0)) * Math.min(1, dt * 2);
-    const fx = gx + f.off, img = skinImgs(f.skin), busy = f.shown < f.m - 1;
+    const fx = Math.round(pathX(f.shown) + f.off), fy = wy(f.shown), img = skinImgs(f.skin), busy = f.shown < f.m - 1;
+    if (fy < top - 40 || fy > bot + 40) continue; // off screen
     const fr = busy ? (Math.floor(world.t * 10 + f.off) % 2 ? img.digA : img.digB) : img.sit;
-    for (const [dy, w] of HOLE) rect('#140c07', fx - w, gy + dy, w * 2 + 1, 1); // their own little burrow
-    ctx.drawImage(fr, fx - (fr.width >> 1), gy + 10 - fr.height);
+    ctx.drawImage(fr, fx - (fr.width >> 1), fy + 10 - fr.height);
   }
   drawGroundhog(gx, gy, digging);
   for (const p of world.particles) {
