@@ -47,7 +47,10 @@ for (const w of ['apple', 'kiwi', 'salak', 'casu marzu', 'x'])
   }
 assert.equal(L.tier(1000).label, 'One in a groundhogillion');
 assert.equal(L.tier(0).label, 'Not a scratch');
-assert(L.odds(10) <= 4 && L.odds(1000) >= 7900);
+assert(L.mentions('Name a fruit', 'Apple: An apple is the round, edible fruit of a tree.') && !L.mentions('Name a fruit', 'a root vegetable'));
+assert.equal(L.blendRarity(null, 60000), 0);
+assert(L.mentions('Name something in a toy box', 'A teddy bear is a stuffed toy in the form of a bear.'));
+assert(!L.mentions('Name something you can open', 'You can see it.'));
 
 // daily rotation
 assert.equal(L.dayNumber('2026-12-06'), 1);

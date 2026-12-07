@@ -14,33 +14,72 @@ const PAL = {
 };
 
 const SPR = {
-  // head-down digger: chubby plush, arms in the outline so they never float
-  dig: [
-    '.........KKKK.........',
-    '........KFFFFK........',
-    '........KFFFFK........',
-    '......KKKFFFFKKK......',
-    '....KKffffffffffKK....',
-    '...KfqqfffffffffffK...',
-    '..KfqqfffffffffffffK..',
-    '.KfqffffffffffffffFfK.',
-    '.KffffffffffffffffFfK.',
-    '.KffffffffffffffffFfK.',
-    '.KffffffffffffffffFfK.',
-    '.KffffffffffffffffFfK.',
-    '.KffffffffffffffffFfK.',
-    '.KKffffffffffffffffKK.',
-    'KFFKffffffffffffffKFFK',
-    'KFFKffffffffffffffKFFK',
-    'KFFKffffffffffffffKFFK',
-    'KFFKffzeffffffzeffKFFK',
-    'KFFKffeeffffffeeffKFFK',
-    'KFFKRReefQQQQfeeRRKFFK',
-    'KqqKfRRfQQnnQQfRRfKqqK',
-    '.qq..KffQKwwKQffK..qq.',
-    '......KfQKwwKQfK......',
-    '.......KKKwwKKK.......',
-    '..........KK..........',
+  // side-view digger: chubby plush in profile, paws paddling the dirt
+  side: [
+    '...............KKK..........',
+    '..............KfffKKKK......',
+    '..............KfRfffffKK....',
+    '..KK...KKKKKKKKfRfffffffK...',
+    '.KFFKKKfffffffKfffffzefffK..',
+    'KFFFKfqqqqqfffffffffeeKfffK.',
+    'KFFFffqqqqqfffffffffeeffffK.',
+    '.KFfffffffffffffffffffffQnnK',
+    '.KfffffffffffffffffffffQQQQK',
+    '.KfffffffffffffffffRRfQQQQQK',
+    '.KffffffffffffffffffffQQQQQK',
+    '.KfffffffffffffffffffffQQwK.',
+    '.KFfffffffffffffffFfffffKK..',
+    '..KfffffffffffffffffffKK....',
+    '...KfffffQQQQQQQfKKKKfffK...',
+    '....KFffQQQQQQQQK..KfffffK..',
+    '...KFFFFQQQQQQKK....KQfQK...',
+    '...KQQFFKKKKKK.......KKK....',
+    '....KKKK....................',
+    '............................',
+  ],
+  sideA: [
+    '...............KKK..........',
+    '..............KfffKKKK......',
+    '..............KfRfffffKK....',
+    '..KK...KKKKKKKKfRfffffffK...',
+    '.KFFKKKfffffffKfffffzefffK..',
+    'KFFFKfqqqqqfffffffffeeKfffK.',
+    'KFFFffqqqqqfffffffffeeffffK.',
+    '.KFfffffffffffffffffffffQnnK',
+    '.KfffffffffffffffffffffQQQQK',
+    '.KfffffffffffffffffRRfQQQQQK',
+    '.KffffffffffffffffffffQQQQQK',
+    '.KfffffffffffffffffffffQQwK.',
+    '.KFfffffffffffffffFfffffKK..',
+    '..KfffffffffffffffffffKfffK.',
+    '...KfffffQQQQQQQfKKKKKfffffK',
+    '....KFffQQQQQQQQK.....KQfQK.',
+    '...KFFFFQQQQQQKK.......KKK..',
+    '...KQQFFKKKKKK..............',
+    '....KKKK....................',
+    '............................',
+  ],
+  sideB: [
+    '...............KKK..........',
+    '..............KfffKKKK......',
+    '..............KfRfffffKK....',
+    '..KK...KKKKKKKKfRfffffffK...',
+    '.KFFKKKfffffffKfffffzefffK..',
+    'KFFFKfqqqqqfffffffffeeKfffK.',
+    'KFFFffqqqqqfffffffffeeffffK.',
+    '.KFfffffffffffffffffffffQnnK',
+    '.KfffffffffffffffffffffQQQQK',
+    '.KfffffffffffffffffRRfQQQQQK',
+    '.KffffffffffffffffffffQQQQQK',
+    '.KfffffffffffffffffffffQQwK.',
+    '.KFfffffffffffffffFfffffKK..',
+    '..KfffffffffffffffffffKK....',
+    '...KfffffQQQQQQQfKKKKKK.....',
+    '....KFffQQQQQQQQK..KfffK....',
+    '...KFFFFQQQQQQKK..KfffffK...',
+    '...KQQFFKKKKKK.....KQfQK....',
+    '....KKKK............KKK.....',
+    '............................',
   ],
   // sitting up on the snow, hugging its tummy
   sit: [
@@ -97,14 +136,6 @@ function bakeSprite(rows, recolor) {
 const IMG = Object.fromEntries(Object.entries(SPR).map(([k, v]) => [k, bakeSprite(v)]));
 // blink: happy closed eyes (^ ^)
 IMG.sitBlink = bakeSprite(SPR.sit.map((r, i) => (i === 5 || i === 6 ? r.replace(/[ez]/g, 'f') : i === 7 ? r.replace(/e/g, 'K') : r)));
-// paddle frames: lift the left or right arm by one row
-const lift = (rows, side) => rows.map((r, i) => {
-  if (i < 14) return r;
-  const up = rows[i + 1] || '.'.repeat(r.length), w = r.length;
-  return side < 0 ? up.slice(0, 4) + r.slice(4) : r.slice(0, w - 4) + up.slice(w - 4);
-});
-IMG.digL = bakeSprite(lift(SPR.dig, -1));
-IMG.digR = bakeSprite(lift(SPR.dig, 1));
 IMG.shadow = bakeSprite(SPR.sit, 'rgba(40,52,90,0.28)');
 
 // ---------- zones ----------
@@ -332,12 +363,16 @@ function drawGroundhog(gx, gy, digging) {
     world.hog = { x, y, w, h };
     return;
   }
-  const f = digging ? Math.floor(world.t * 14) % 2 : -1;
-  const img = f < 0 ? IMG.dig : f ? IMG.digL : IMG.digR;
-  const x = gx - 11, y = gy - 16 + (digging ? Math.floor(world.t * 28) % 2 : 0);
+  const f = digging ? Math.floor(world.t * 12) % 2 : -1;
+  const img = f < 0 ? IMG.side : f ? IMG.sideA : IMG.sideB;
+  const x = gx - 14, y = gy - 12 + (digging && f ? 1 : 0);
+  // face the way the tunnel is heading
+  if (digging) world.face = pathX(world.shown + 30) < gx ? -1 : 1;
+  if (world.face < 0) { ctx.save(); ctx.translate(2 * gx, 0); ctx.scale(-1, 1); }
   ctx.drawImage(img, x, y);
+  if (world.face < 0) ctx.restore();
   if (boop > 0) ctx.drawImage(IMG.heart, gx - 3, y - 8 - Math.round((1 - boop) * 10));
-  world.hog = { x, y, w: 22, h: 25 };
+  world.hog = { x, y, w: 28, h: 20 };
 }
 
 // tap the groundhog to boop it

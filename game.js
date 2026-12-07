@@ -40,31 +40,33 @@ world.onFrame = m => {
 function show(id) { ['home', 'play', 'end'].forEach(s => { $('#' + s).hidden = s !== id; }); }
 $('#daynum').textContent = `#${DAY}`;
 
-let mode, order, idx, results, depth, timerStart, raf, locked, judging;
+let mode, order, idx, results, depth, timerStart, raf, locked, judging, shovels;
+const SHOVELS = 3; // endless mode: run out of time this many times and the dig is over
 const input = $('#answer');
 
-// The AI judge loads (and on first visit downloads) before the first prompt.
-async function startDig(m) {
-  const btns = [$('#start-daily'), $('#start-practice'), $('#again')];
-  btns.forEach(b => (b.disabled = true));
-  try {
-    await loadJudge((f, text) => { $('#ai-status').textContent = `${text}... ${Math.round(f * 100)}%`; });
-  } catch (e) {
-    $('#ai-status').textContent = `The AI judge could not start: ${e.message}`;
-    return;
-  } finally { btns.forEach(b => (b.disabled = false)); }
-  $('#ai-status').textContent = '';
+// Play starts right away. The AI judge loads in the background; until it's ready, Wikipedia judges alone.
+const judgeProgress = (f, text) => { $('#ai-status').textContent = `${text}... ${Math.round(f * 100)}%`; };
+let aiOK = false;
+function wakeJudge() {
+  if (!aiOK) return;
+  loadJudge(judgeProgress).then(() => { $('#ai-status').textContent = 'The AI judge is awake.'; })
+    .catch(e => { $('#ai-status').textContent = `The AI judge could not start (${e.message}). Wikipedia is judging instead.`; });
+}
+function startDig(m) {
+  wakeJudge();
   mode = m;
-  order = m === 'daily' ? dailyIndices(DAY, PROMPTS.length) : shuffled(PROMPTS.length, (Math.random() * 1e9) | 0).slice(0, PER_DAY);
-  idx = 0; results = []; depth = 0;
+  order = m === 'daily' ? dailyIndices(DAY, PROMPTS.length) : shuffled(PROMPTS.length, (Math.random() * 1e9) | 0);
+  idx = 0; results = []; depth = 0; shovels = SHOVELS;
   resetWorld(0, true);
   show('play');
   nextPrompt();
 }
+const lastPrompt = () => (mode === 'daily' ? idx >= PER_DAY - 1 : shovels <= 0);
 
 function nextPrompt() {
-  const q = PROMPTS[order[idx]];
-  $('#qnum').textContent = `${mode === 'daily' ? '' : 'Practice · '}Prompt ${idx + 1} of ${PER_DAY}`;
+  const q = PROMPTS[order[idx % order.length]];
+  $('#qnum').textContent = mode === 'daily' ? `Prompt ${idx + 1} of ${PER_DAY}`
+    : `Endless · Prompt ${idx + 1} · Shovels left: ${shovels}${judgeBackend ? '' : ' · AI judge loading'}`;
   $('#question').textContent = q;
   $('#answer-form').hidden = false; $('#reveal').hidden = true;
   input.value = ''; input.disabled = false; feedback('');
@@ -94,13 +96,14 @@ $('#answer-form').addEventListener('submit', async e => {
   const t0 = performance.now();
   $('#judging').hidden = false;
   let r;
-  try { r = await judge(PROMPTS[order[idx]], typed); } catch (err) { r = null; console.error(err); }
+  try { r = await judge(PROMPTS[order[idx % order.length]], typed); } catch (err) { r = null; console.error(err); }
   judging = false; $('#judging').hidden = true;
   timerStart += performance.now() - t0;
   if (locked) return;
   input.disabled = false; input.focus();
   if (!r || !r.valid || !closeEnough(typed, r.answer)) {
-    feedback(!r ? 'The judge hiccuped. Try again!' : "The groundhog doesn't buy that one. Try another!");
+    feedback(!r ? 'The judge hiccuped. Try again!'
+      : `The groundhog doesn't buy that one${r.why ? ` (${r.why})` : ''}. Try another!`);
     input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake');
     input.select();
     return;
@@ -111,8 +114,9 @@ $('#answer-form').addEventListener('submit', async e => {
 function finish(r, typed) {
   locked = true; cancelAnimationFrame(raf);
   input.disabled = true;
-  const q = PROMPTS[order[idx]];
+  const q = PROMPTS[order[idx % order.length]];
   const m = r ? meters(r.rarity, r.answer) : 0;
+  if (!r && mode === 'endless') shovels--;
   results.push({ q, a: r ? r.answer : null, m });
   depth += m; digTo(depth);
 
@@ -120,35 +124,38 @@ function finish(r, typed) {
   $('#gain').textContent = r ? `+${m.toLocaleString()} m` : 'Time!';
   $('#gain-label').textContent = r ? t.label : 'Not a scratch';
   $('#gain-label').className = `t${t.level}`;
-  $('#your').innerHTML = !r ? 'The clock ran out.'
+  $('#your').innerHTML = !r ? (mode === 'endless' ? `The clock ran out. ${shovels ? `${shovels} shovel${shovels > 1 ? 's' : ''} left.` : 'Out of shovels!'}` : 'The clock ran out.')
     : norm(typed) !== norm(r.answer) ? `You typed <i>${esc(typed)}</i>, we dug up <b>${esc(r.answer)}</b>`
     : `You said <b>${esc(r.answer)}</b>`;
-  $('#hints').innerHTML = r ? `About 1 in ${odds(m).toLocaleString()} people would say that.${r.what ? `<br>The judge says: ${esc(r.what)}.` : ''}` : '';
+  $('#hints').innerHTML = r && r.what ? `The judge says: ${esc(r.what)}.` : '';
   feedback('');
   $('#answer-form').hidden = true; $('#reveal').hidden = false;
   const next = $('#next');
-  next.textContent = idx < PER_DAY - 1 ? 'Keep digging' : 'See how deep you got';
+  next.textContent = lastPrompt() ? 'See how deep you got' : 'Keep digging';
   next.disabled = true; setTimeout(() => { next.disabled = false; next.focus(); }, 450);
 }
 
-$('#next').addEventListener('click', () => { idx++; idx < PER_DAY ? nextPrompt() : end(); });
+$('#next').addEventListener('click', () => { if (lastPrompt()) return end(); idx++; nextPrompt(); });
 
 function end() {
   const total = results.reduce((s, r) => s + r.m, 0);
-  if (mode === 'daily') { store.days[TODAY] = { total, results }; save(); }
+  if (mode === 'daily') store.days[TODAY] = { total, results };
+  else store.endlessBest = Math.max(store.endlessBest || 0, total);
+  save();
   showEnd(total, results, mode === 'daily');
 }
 
 function showEnd(total, res, daily) {
   show('end');
-  $('#end-title').textContent = daily ? `Daily Digs #${DAY}` : 'Practice burrow';
+  $('#end-title').textContent = daily ? `Daily Digs #${DAY}` : `Endless burrow · ${res.length} answers · best ever ${(store.endlessBest || 0).toLocaleString()} m`;
   $('#final-depth').textContent = total.toLocaleString();
   $('#final-layer').textContent = total >= 7000 ? 'You dug all the way to the core!' : `Your groundhog reached the ${layerAt(Math.max(1, total)).name}`;
   const finds = findsAbove(total);
   $('#finds').textContent = finds.length ? `Finds: ${finds.map(f => f.name.replace(/^(a|an|somebody's) /, '')).join(', ')}` : 'No finds yet. Dig deeper tomorrow!';
-  $('#grid').innerHTML = res.map(r =>
+  $("#grid").innerHTML = (daily ? res : res.slice(-20)).map(r =>
     `<span class="t${tier(r.m).level}" style="height:${6 + r.m / 22}px" title="${r.m} m"></span>`).join('');
-  $('#recap').innerHTML = res.map(r =>
+  const shown = daily ? res : [...res].sort((a, b) => b.m - a.m).slice(0, 7); // endless: deepest 7
+  $('#recap').innerHTML = shown.map(r =>
     `<li><span>${esc(r.q)}</span><b>${r.a ? esc(r.a) : '—'}</b><em>${r.m} m</em></li>`).join('');
   $('#share').hidden = !daily;
   $('#share').onclick = () => share(total, res);
@@ -190,14 +197,14 @@ function home() {
 }
 
 canRunAI().then(ok => {
-  if (ok) return;
-  $('#ai-status').textContent = "This browser can't run the AI judge. Try Chrome or Edge on a computer, or a phone browser with WebGPU.";
-  ['#start-daily', '#start-practice', '#again'].forEach(s => ($(s).disabled = true));
+  aiOK = ok;
+  if (!ok) { $('#ai-status').textContent = "This browser can't run the AI judge, so Wikipedia judges alone. Chrome or Edge on a computer gets the AI."; return; }
+  if (localStorage.getItem('daily-digs:judge-ready')) wakeJudge(); // cached: wake it now
 });
 
 $('#start-daily').addEventListener('click', () => startDig('daily'));
-$('#start-practice').addEventListener('click', () => startDig('practice'));
-$('#again').addEventListener('click', () => startDig('practice'));
+$('#start-practice').addEventListener('click', () => startDig('endless'));
+$('#again').addEventListener('click', () => startDig('endless'));
 $('#home-btn').addEventListener('click', home);
 
 home();

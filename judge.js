@@ -1,20 +1,21 @@
 // AI judge: decides if an answer fits the prompt, fixes typos, and guesses how rare it is.
 // Runs entirely on the player's device. No answer lists, no server.
-//   1. Chrome's built-in AI (Gemini Nano) when the browser has it.
-//   2. Otherwise an open model in the browser via WebLLM + WebGPU (~1.2 GB, downloaded once, then cached).
-// Per answer: 1) the AI fixes spelling, says what it is, rates rarity; 2) we fetch the Wikipedia intro
-// for it (facts for the AI, plus pageviews as a fame signal); 3) a strict yes/no "does it really fit?".
+//   1. An open model in the browser via WebLLM + WebGPU (~1.2 GB, downloaded once, then cached).
+//   2. Chrome's built-in AI (Gemini Nano) only when there's no WebGPU.
+// Per answer: 1) look it up on Wikipedia / Wiktionary (no entry = made up, rejected; typos fixed by
+// Wikipedia's "did you mean"); 2) one short AI call reads the entry: does it fit, how rare is it.
 const WEBLLM_URL = 'https://esm.run/@mlc-ai/web-llm@0.2.89';
 // ?model=<WebLLM model id> picks another model (e.g. a bigger one on a strong PC).
 const WEBLLM_MODEL = new URLSearchParams(location.search).get('model') || 'Qwen3.5-2B-q4f16_1-MLC';
 
 const RARITIES = ['very common', 'common', 'uncommon', 'rare', 'very rare', 'ultra rare'];
 
-const DESCRIBE = {
+// Two tiny AI calls per answer. RATE runs while Wikipedia loads, FIT reads the reference entry.
+// The model never decides on its own whether a word exists: no reference entry = made up.
+const RATE = {
   system: `You help judge a word game. Players get a prompt like "Name a fruit" and type one answer.
-Reply with JSON only: {"answer": "...", "rarity": "...", "what": "..."}
-- answer: the player's answer in lowercase with typos fixed (pinapple -> pineapple, elefant -> elephant). Never swap in a different answer.
-- what: at most 6 honest words saying what that thing actually is (e.g. "a root vegetable", "a flying mammal", "a city in Canada", "not a real word").
+Reply with JSON only: {"rarity": "...", "what": "..."}
+- what: at most 6 honest words saying what the answer actually is (e.g. "a tropical fruit", "a flying mammal", "a city in Canada").
 - rarity: if you asked 100 random people the prompt, how many would give this answer?
   "very common" = the first thing most people say (apple for fruit, dog for mammal)
   "common" = well known, often said (mango, kiwi)
@@ -24,20 +25,19 @@ Reply with JSON only: {"answer": "...", "rarity": "...", "what": "..."}
   "ultra rare" = obscure, expert level (salak, ackee, cupuacu)`,
   schema: {
     type: 'object',
-    properties: { answer: { type: 'string', maxLength: 40 }, rarity: { type: 'string', enum: RARITIES }, what: { type: 'string', maxLength: 60 } },
-    required: ['answer', 'rarity', 'what'],
+    properties: { rarity: { type: 'string', enum: RARITIES }, what: { type: 'string', maxLength: 50 } },
+    required: ['rarity', 'what'],
   },
-  maxTokens: 48,
+  maxTokens: 40,
 };
-
-const VERIFY = {
+const FIT = {
   system: `You are a strict, literal fact checker for a word game. Decide if an answer truly fits the prompt.
-You may get a Wikipedia note about the answer. Trust it over your own memory. Words can have several meanings: the answer fits if any real meaning of it fits the prompt.
+You get a reference note (Wikipedia or a dictionary) about the answer. Trust it over your own memory. Words can have several meanings: the answer fits if any real meaning of it fits the prompt.
 Wrong category is "no" (a carrot is not a fruit, a bat is not a bird, a shark is not a mammal, Toronto is not a US state).
-Made-up words are "no". For rhymes, the word must really rhyme. Obscure answers that truly fit are "yes".
+A plain dictionary word is not the name of a game, app or brand. Obscure answers that truly fit are "yes".
 Reply with JSON only: {"fits": "yes"} or {"fits": "no"}`,
   schema: { type: 'object', properties: { fits: { type: 'string', enum: ['yes', 'no'] } }, required: ['fits'] },
-  maxTokens: 12,
+  maxTokens: 14,
 };
 
 const judgeCache = (() => { try { return JSON.parse(localStorage.getItem('daily-digs:judge')) || {}; } catch { return {}; } })();
@@ -48,18 +48,20 @@ let judgeBackend = null, judgeLoading = null;
 const hasChromeAI = async () => {
   try { return typeof LanguageModel !== 'undefined' && (await LanguageModel.availability()) !== 'unavailable'; } catch { return false; }
 };
-const canRunAI = async () => (await hasChromeAI()) || (!!navigator.gpu && !!(await navigator.gpu.requestAdapter().catch(() => null)));
+const hasWebGPU = async () => !!navigator.gpu && !!(await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null));
+const canRunAI = async () => (await hasWebGPU()) || (await hasChromeAI());
 
 // backend.ask(task, text) -> parsed JSON. onProgress(fraction 0..1, text)
+// WebGPU model first: it's much faster than Chrome's built-in AI, which can also sit on a silent multi-GB install.
 function loadJudge(onProgress = () => {}) {
   if (judgeBackend) return Promise.resolve(judgeBackend);
   return judgeLoading ||= (async () => {
-    if (await hasChromeAI()) {
+    if (!(await hasWebGPU()) && (await hasChromeAI())) {
       const make = task => LanguageModel.create({
         initialPrompts: [{ role: 'system', content: task.system }],
         monitor: m => m.addEventListener('downloadprogress', e => onProgress(e.loaded, 'Downloading the AI judge')),
       });
-      const bases = new Map([[DESCRIBE, await make(DESCRIBE)], [VERIFY, await make(VERIFY)]]);
+      const bases = new Map([[RATE, await make(RATE)], [FIT, await make(FIT)]]);
       return (judgeBackend = {
         name: 'Chrome built-in AI',
         ask: async (task, text) => parseJSON(await (await bases.get(task).clone()).prompt(text, { responseConstraint: task.schema })),
@@ -67,7 +69,8 @@ function loadJudge(onProgress = () => {}) {
     }
     const webllm = await import(WEBLLM_URL);
     const engine = await webllm.CreateMLCEngine(WEBLLM_MODEL, {
-      initProgressCallback: p => onProgress(p.progress, p.text.startsWith('Fetching') ? 'Downloading the AI judge (once)' : 'Waking up the AI judge'),
+      initProgressCallback: p => onProgress(p.progress, /^Fetching/.test(p.text) && !/cache/i.test(p.text)
+        ? 'Downloading the AI judge (only the first time)' : 'Loading the AI judge'),
     });
     const b = {
       name: WEBLLM_MODEL,
@@ -80,33 +83,60 @@ function loadJudge(onProgress = () => {}) {
     };
     // warm up: the first run of each JSON schema compiles GPU kernels and a grammar, which is slow
     onProgress(1, 'Waking up the AI judge');
-    await b.ask(DESCRIBE, 'Prompt: "Name a fruit"\nPlayer\'s answer: "apple"');
-    await b.ask(VERIFY, 'Prompt: "Name a fruit"\nAnswer: apple\nIs apple really a fruit?');
+    await b.ask(RATE, 'Prompt: "Name a fruit"\nAnswer: apple');
+    await b.ask(FIT, 'Prompt: "Name a fruit"\nAnswer: apple\nNote: Apple: An apple is the round, edible fruit of an apple tree.\nIs apple really a fruit?');
+    try { localStorage.setItem('daily-digs:judge-ready', '1'); } catch {}
     return (judgeBackend = b);
   })().catch(e => { judgeLoading = null; throw e; });
 }
 
-// Wikipedia article for an answer: its opening (so a small model isn't guessing about obscure things)
-// and its views over 30 days (a fame signal for rarity). { note: '', views: null } for word-play or misses.
-async function wikiLookup(answer, ask) {
-  const none = { note: '', views: null };
-  if (/\bword\b/i.test(ask)) return none;
-  const api = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&pvipdays=30'
-    + '&prop=extracts|pageprops|pageviews&ppprop=disambiguation&exintro=1&explaintext=1&exsentences=4';
-  const get = async q => {
-    const res = await fetch(api + q, { signal: AbortSignal.timeout(2500) });
-    const page = Object.values((await res.json()).query?.pages || {})[0];
-    if (!page?.extract || page.pageprops) return null;
-    return {
-      note: `${page.title}: ${page.extract.replace(/\s+/g, ' ').slice(0, 600)}`,
-      views: Object.values(page.pageviews || {}).reduce((s, v) => s + (v || 0), 0),
-    };
-  };
+// Reference lookup: Wikipedia article (exact title, redirects fix common typos) or Wiktionary entry.
+// -> { found, title, note, desc, views } ; found is null if the lookup itself failed (offline, rate limit).
+const WP = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&pvipdays=30'
+  + '&prop=extracts|description|pageprops|pageviews&ppprop=disambiguation&exintro=1&explaintext=1&exsentences=3';
+const WT = 'https://en.wiktionary.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=extracts&explaintext=1';
+const getJSON = async url => (await fetch(url, { signal: AbortSignal.timeout(3000) })).json();
+const firstPage = j => Object.values(j.query?.pages || {})[0];
+
+async function lookup(word) {
+  const [wp, wt] = await Promise.all([
+    getJSON(WP + '&titles=' + encodeURIComponent(word)).catch(() => null),
+    getJSON(WT + '&titles=' + encodeURIComponent(word.toLowerCase())).catch(() => null),
+  ]);
+  if (!wp && !wt) return { found: null };
+  const p = wp && firstPage(wp), d = wt && firstPage(wt);
+  const views = p && !('missing' in p) ? Object.values(p.pageviews || {}).reduce((s, v) => s + (v || 0), 0) : null;
+  if (p && !('missing' in p) && !p.pageprops && p.extract)
+    return { found: true, title: p.title, desc: p.description || '', views,
+      note: `${p.title}: ${p.extract.replace(/\s+/g, ' ').slice(0, 500)}` };
+  if (d && !('missing' in d) && d.extract) {
+    // English section of the dictionary entry only
+    const en = (d.extract.split(/\n== /).find(x => x.startsWith('English')) || '').replace(/\s+/g, ' ').slice(0, 500);
+    if (en) return { found: true, title: d.title, desc: '', views, note: `${d.title} (dictionary): ${en}` };
+  }
+  // disambiguation page: the word is real, the note is a list of meanings
+  if (p && p.pageprops) return { found: true, title: p.title, desc: '', views, note: `${p.title}: ${(p.extract || '').replace(/\s+/g, ' ').slice(0, 500)}` };
+  return { found: false };
+}
+
+// second chance for words with several meanings: "mastodon" the animal vs "Mastodon (social network)"
+async function otherMeaning(answer, ask) {
   try {
-    // exact article first ("okapi" -> Okapi), then best search hit for misses
-    return (await get(`&titles=${encodeURIComponent(answer)}`))
-      || (await get(`&generator=search&gsrlimit=1&gsrsearch=${encodeURIComponent(answer)}`)) || none;
-  } catch { return none; }
+    const j = await getJSON('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&list=search&srlimit=5&srsearch='
+      + encodeURIComponent(`${answer} ${ask}`));
+    const hit = (j.query?.search || []).find(h => h.title.toLowerCase().startsWith(answer + ' ('));
+    return hit ? await lookup(hit.title) : null;
+  } catch { return null; }
+}
+
+// typo fix: Wikipedia's "did you mean", or a top search hit spelled almost the same
+async function suggest(typed) {
+  try {
+    const j = await getJSON('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&list=search&srinfo=suggestion&srlimit=5&srsearch='
+      + encodeURIComponent(typed));
+    const opts = [j.query?.searchinfo?.suggestion, ...(j.query?.search || []).flatMap(h => [h.title, h.title.split(' ').pop()])];
+    return opts.find(t => t && closeEnough(typed, t)) || null;
+  } catch { return null; }
 }
 
 // Parse the model's JSON; if it got cut off, salvage the "key": "value" pairs it did finish.
@@ -116,26 +146,38 @@ function parseJSON(raw) {
   }
 }
 
-// -> { valid, answer, what, rarity }
+// -> { valid, answer, what, rarity, why }
+// Until the AI has loaded, answers are judged from the reference entry alone, so play starts instantly.
 async function judge(q, typed) {
   typed = typed.trim().slice(0, 40);
   const key = `${q}|${typed.toLowerCase()}`;
   if (judgeCache[key]) return judgeCache[key];
-  const b = await loadJudge();
-  const d = await b.ask(DESCRIBE, `Prompt: "${q}"\nPlayer's answer: "${typed}"`);
-  // the model may fix spelling only; a different word ("fig" -> "dig") means we judge what was typed
-  const fixed = String(d.answer || '').toLowerCase().trim().slice(0, 40);
-  const ok = fixed && closeEnough(typed, fixed);
-  const answer = ok ? fixed : typed.toLowerCase();
-  const what = ok ? String(d.what || '').split(/[,;.]/)[0].trim().slice(0, 60) : ''; // first clause only
-  const ask = q.replace(/^name /i, '');
-  const wiki = await wikiLookup(answer, ask);
-  const v = await b.ask(VERIFY, `Prompt: "${q}"\nAnswer: ${answer}${what ? ` (${what})` : ''}`
-    + (wiki.note ? `\nWikipedia note: ${wiki.note}` : '') + `\nIs ${answer} really ${ask}?`);
-  // word-play prompts must pass the spelling rule; otherwise the model's own description can back up a flaky "no"
-  const valid = wordRule(q, answer) && (v.fits === 'yes' || (!/\bword\b/i.test(q) && topicHit(q, what)));
-  const aiIdx = Math.max(0, RARITIES.indexOf(d.rarity));
-  const r = { valid, answer, what, rarity: RARITIES[blendRarity(aiIdx, wiki.views)] };
-  judgeCache[key] = r; saveJudgeCache();
+  const word = /\bword\b/i.test(q), ask = q.replace(/^name /i, '');
+  const b = judgeBackend; // null while still loading
+  const rate = b ? b.ask(RATE, `Prompt: "${q}"\nAnswer: ${typed}`).catch(() => ({})) : Promise.resolve({}); // runs during lookup
+  let answer = typed.toLowerCase(), ref = await lookup(typed);
+  if (ref.found === false) {
+    const fix = await suggest(typed);
+    if (fix) { const r2 = await lookup(fix); if (r2.found) { ref = r2; answer = fix.toLowerCase(); } }
+  }
+  if (ref.found === false) return { valid: false, answer, why: 'not a real word' }; // made up: no AI needed
+  if (ref.found && !word && closeEnough(typed, ref.title)) answer = ref.title.toLowerCase();
+  if (!wordRule(q, answer)) return { valid: false, answer, why: "that doesn't match the rule" };
+  const rated = await rate;
+  const said = String(rated.what || '').split(/[;.]/)[0].trim().slice(0, 50);
+  const fit = async r => !b ? mentions(q, r.note)
+    : (await b.ask(FIT, `Prompt: "${q}"\nAnswer: ${answer}${said ? ` (${said})` : ''}`
+      + `\nNote: ${r.note || 'none (lookup failed)'}\nIs ${answer} really ${ask}?`)).fits === 'yes'
+      || (topicHit(q, said) && mentions(q, r.note)); // backstop a flaky "no" only when the reference agrees
+  // word-play prompts are settled by the spelling rule plus the dictionary
+  let valid = word || await fit(ref);
+  if (!valid && ref.found) {
+    const alt = await otherMeaning(answer, ask);
+    if (alt?.found && await fit(alt)) { valid = true; ref = alt; }
+  }
+  const what = valid ? said || (ref.desc || '').split(/[,;]/)[0].slice(0, 60) : '';
+  const aiIdx = rated.rarity ? Math.max(0, RARITIES.indexOf(rated.rarity)) : null;
+  const r = { valid, answer: answer.replace(/ \(.*\)$/, ''), what, rarity: RARITIES[blendRarity(aiIdx, word ? null : ref.views)] };
+  if (ref.found && b) { judgeCache[key] = r; saveJudgeCache(); }
   return r;
 }

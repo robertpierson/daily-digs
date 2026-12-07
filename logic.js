@@ -94,19 +94,25 @@ function wordRule(q, answer) {
 }
 
 // Does the AI's own description of the answer name the prompt's category? ("a tropical fruit" for "Name a fruit")
-const FILLER = new Set(['name', 'something', 'that', 'thats', 'with', 'from', 'type', 'kind', 'famous', 'people', 'find', 'take']);
+const FILLER = new Set(['name', 'something', 'that', 'thats', 'with', 'from', 'type', 'kind', 'famous', 'people', 'find', 'take', 'you', 'the', 'and', 'for', 'can', 'are', 'has', 'its', 'word']);
+const topicWords = q => norm(q).split(' ').filter(x => x.length > 2 && !FILLER.has(x));
+// does the text mention the prompt's topic? ("Name a fruit" -> "fruit"/"fruits")
+function mentions(q, text) {
+  const said = new Set(norm(text || '').split(' ').flatMap(x => [x, x.replace(/e?s$/, '')]));
+  return topicWords(q).some(x => said.has(x) || said.has(x.replace(/e?s$/, '')));
+}
 function topicHit(q, what) {
   if (!what || /\b(not|isn'?t|made.?up|fake|fictional|imaginary|nonsense|gibberish)\b/i.test(what)) return false;
-  const said = new Set(norm(what).split(' ').flatMap(x => [x, x.replace(/e?s$/, '')]));
-  return norm(q).split(' ').filter(x => x.length > 3 && !FILLER.has(x)).some(x => said.has(x) || said.has(x.replace(/e?s$/, '')));
+  return mentions(q, what);
 }
 
 // Blend the AI's rarity bucket (0 = very common .. 5 = ultra rare) with how famous the thing is:
 // its Wikipedia views over 30 days. Famous things get said more. No article: the AI's call stands.
-const VIEW_STEPS = [50000, 20000, 8000, 3000, 1000];
+const VIEW_STEPS = [55000, 30000, 15000, 6000, 2000];
 function blendRarity(aiIdx, views) {
-  if (views == null) return aiIdx;
+  if (views == null) return aiIdx ?? 3;
   const viewIdx = VIEW_STEPS.findIndex(v => views >= v);
+  if (aiIdx == null) return viewIdx < 0 ? 5 : viewIdx; // no AI yet: fame alone
   return Math.round((aiIdx + (viewIdx < 0 ? 5 : viewIdx)) / 2);
 }
 
@@ -122,10 +128,6 @@ function meters(rarity, answer) {
   return Math.round(lo + ((h >>> 0) / 4294967296) * (hi - lo));
 }
 
-// Odds shown to the player, from depth on a log scale: 10 m ~ 1 in 3 ... 1,000 m ~ 1 in 8,000.
-const LO = Math.log10(3), HI = Math.log10(8000);
-const odds = m => Math.round(10 ** (LO + (m / MAX_M) * (HI - LO)));
-
 // Rarity label.
 function tier(m) {
   if (!m) return { level: 0, label: 'Not a scratch' };
@@ -137,4 +139,4 @@ function tier(m) {
 }
 
 if (typeof module !== 'undefined')
-  module.exports = { dateKey, dayNumber, dailyIndices, shuffled, norm, closeEnough, wordRule, topicHit, blendRarity, meters, odds, tier, DEPTHS, PER_DAY, MAX_M };
+  module.exports = { dateKey, dayNumber, dailyIndices, shuffled, norm, closeEnough, wordRule, topicHit, blendRarity, meters, mentions, tier, DEPTHS, PER_DAY, MAX_M };
