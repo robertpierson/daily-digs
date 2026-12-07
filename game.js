@@ -205,9 +205,11 @@ function end() {
   $('#earned').textContent = `+${earned} coins! You have ${store.coins}. Depth bonus: +${depthBonus(results)} for ${total.toLocaleString()} m (1 per ${DEPTH_STEP} m)${half}.`;
 }
 
+let endKind = 'daily';
 function showEnd(total, res, kind) {
   const daily = kind === 'daily';
-  show('end');
+  show('end'); endKind = kind;
+  $('#burrow-up').hidden = !world.started || world.shown < 1; // only when you're down a hole
   $('#earned').textContent = '';
   $('#end-title').textContent = daily ? `Daily Digs #${DAY}` : kind === 'pack' ? `${PACKS[pack].name} preset`
     : kind === 'party' ? `Party dig · code ${party.code}` : `Endless burrow · ${res.length} answers · best ever ${(store.endlessBest || 0).toLocaleString()} m`;
@@ -254,9 +256,11 @@ function esc(s) { return String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)
 function home() {
   cancelAnimationFrame(raf); locked = true; judging = false;
   const done = store.days[TODAY];
-  if (done) { resetWorld(done.total, true); showEnd(done.total, done.results, 'daily'); return; }
-  resetWorld(0, false);
+  if (done && !done.up) { resetWorld(done.total, true); showEnd(done.total, done.results, 'daily'); return; }
+  if (world.started) resetWorld(0, false);
   show('home');
+  // daily done and back on the surface: the start button shows today's results instead
+  $('#start-daily').textContent = done ? `Today's dig: ${done.total.toLocaleString()} m. See results` : "Start today's dig";
   renderStats($('#stats'));
 }
 
@@ -884,7 +888,16 @@ function renderDiff() {
 }
 $('#diff').addEventListener('click', e => { const b = e.target.closest('[data-diff]'); if (b) { store.diff = b.dataset.diff; save(); renderDiff(); } });
 renderDiff();
-$('#start-daily').addEventListener('click', () => startDig('daily'));
+$('#start-daily').addEventListener('click', () => { const d = store.days[TODAY]; d ? showEnd(d.total, d.results, 'daily') : startDig('daily'); });
+// burrow back up: the card steps aside, the groundhog climbs its tunnel and pops out on the snow
+$('#burrow-up').addEventListener('click', () => {
+  const kind = endKind;
+  if (kind === 'daily' && store.days[TODAY]) { store.days[TODAY].up = true; save(); }
+  SECTIONS.forEach(s => { $('#' + s).hidden = true; });
+  $('#tabs').hidden = true;
+  world.view = document.body.dataset.view = 'play';
+  climbUp(() => setTimeout(() => (kind === 'party' && party.peer ? openTab('party') : home()), 700));
+});
 $('#start-practice').addEventListener('click', () => startDig('endless'));
 $('#home-btn').addEventListener('click', home);
 

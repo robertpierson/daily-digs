@@ -212,6 +212,8 @@ function burst(color, n) {
   }
 }
 function digTo(m) { world.target = m; if (SCENE_REDUCED) world.shown = m; }
+// climb back up the tunnel to the snow, then call done
+function climbUp(done) { world.climbUp = true; world.hole = world.shown; world.target = 0; world.onSurface = done; if (SCENE_REDUCED) world.shown = 0; }
 function resetWorld(m = 0, started = false) {
   Object.assign(world, { shown: m, target: m, started, particles: [], lastLayer: m ? layerAt(m).name : null });
 }
@@ -424,14 +426,23 @@ let lastT = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   world.t += dt; world.dt = dt;
-  const digging = world.shown < world.target - 0.5;
-  if (digging) world.shown = Math.min(world.target, world.shown + Math.max(220, (world.target - world.shown) * 1.6) * dt);
+  const climbing = world.started && world.shown > world.target + 0.5; // burrowing back up after a dig
+  const digging = world.shown < world.target - 0.5 || climbing;
+  if (climbing) world.shown = Math.max(world.target, world.shown - Math.max(320, (world.shown - world.target) * 1.6) * dt);
+  else if (digging) world.shown = Math.min(world.target, world.shown + Math.max(220, (world.target - world.shown) * 1.6) * dt);
+  if (world.climbUp && world.shown <= 0.5) { // popped out on the snow
+    world.climbUp = false; world.started = false; world.shown = world.target = 0; world.lastLayer = null;
+    if (!SCENE_REDUCED) for (let i = 0; i < 26; i++) world.particles.push({ rel: true, x: (Math.random() - 0.5) * 14, y: 8,
+      vx: (Math.random() - 0.5) * 140, vy: -60 - Math.random() * 90, life: 0.6 + Math.random() * 0.5, s: Math.random() < 0.4 ? 2 : 1, c: i % 3 ? '#ffffff' : '#cfe3f2' });
+    world.boop = 1;
+    const cb = world.onSurface; world.onSurface = null; cb && cb();
+  }
   const m = world.shown;
   const gx = pathX(m), gy = world.started ? wy(m) : SURFACE;
   const wide = innerWidth >= 900; // phones: the card fills the bottom, so the groundhog sits up top
-  const camTarget = gy - AH * (wide ? (world.started ? 0.28 : 0.42)
+  const camTarget = gy - AH * (climbing ? 0.5 : wide ? (world.started ? 0.28 : 0.42)
     : world.view === 'top' ? 0.82 : world.view === 'lobby' ? 0.3 : world.started ? 0.2 : 0.21);
-  world.cam += (camTarget - world.cam) * Math.min(1, dt * (SCENE_REDUCED ? 60 : 4));
+  world.cam += (camTarget - world.cam) * Math.min(1, dt * (SCENE_REDUCED ? 60 : climbing ? 14 : 4)); // climbing is fast: keep up
   world.shake = Math.max(0, (world.shake || 0) - dt * 8);
   const top = Math.round(world.cam + (world.shake > 0.5 && !SCENE_REDUCED ? (Math.random() < 0.5 ? -1 : 1) : 0)), bot = top + AH;
 
@@ -440,7 +451,7 @@ function frame(now) {
   drawStrata(top, bot);
   drawDecor(top, bot);
   drawRuler(top, bot);
-  drawTunnel(top, m);
+  drawTunnel(top, climbing ? Math.max(m, world.hole || 0) : m); // the hole stays while you climb out
 
   // core glow
   const coreY = wy(7000);
