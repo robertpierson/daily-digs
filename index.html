@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Daily Digs — how deep can your groundhog go?</title>
+  <meta name="description" content="Free, open-source, ad-free daily word game. Give rare answers and your groundhog digs deeper.">
+  <meta property="og:title" content="Daily Digs">
+  <meta property="og:description" content="Rare answers dig deeper. A new dig every day.">
+  <meta name="theme-color" content="#2a170b">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="scene" aria-hidden="true"></canvas>
+
+  <header class="hud">
+    <button class="brand" id="home-btn" type="button">Daily Digs <span id="daynum"></span></button>
+    <div class="depth" aria-live="off"><b id="depth">0</b><span> m</span><small id="layer">Surface</small></div>
+  </header>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <main>
+    <section id="home" class="card">
+      <h1>Daily Digs</h1>
+      <p class="tag">Rare answers dig deeper.</p>
+      <ol class="how">
+        <li><b>7 prompts</b> a day, <b>20 seconds</b> each.</li>
+        <li>Obvious answer? A shallow scratch. <b>Rare answer? Deep dig.</b></li>
+        <li>Same dig for everyone. Get your groundhog to the core.</li>
+      </ol>
+      <button class="btn primary" id="start-daily" type="button">Start today's dig ⛏</button>
+      <button class="btn ghost" id="start-practice" type="button">Practice dig (unlimited)</button>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <section id="play" class="card" hidden>
+      <div class="row">
+        <span id="qnum" class="qnum">Dig 1 of 7</span>
+        <span class="time"><span id="time">20</span>s</span>
+      </div>
+      <div class="timer"><div id="bar"></div></div>
+      <h2 id="question">Name a fruit</h2>
+
+      <form id="answer-form" autocomplete="off">
+        <label for="answer" class="sr">Your answer</label>
+        <input id="answer" type="text" maxlength="40" placeholder="Type something rare…" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+        <button class="btn primary" type="submit">Dig</button>
+      </form>
+      <p id="feedback" class="feedback" role="alert"></p>
+
+      <div id="reveal" hidden>
+        <div class="gain"><span id="gain">+0 m</span> <em id="gain-label"></em></div>
+        <p id="your"></p>
+        <p class="hints" id="hints"></p>
+        <button class="btn primary" id="next" type="button">Keep digging ⛏</button>
+      </div>
+    </section>
+
+    <section id="end" class="card" hidden>
+      <p class="qnum" id="end-title">Daily Digs</p>
+      <div class="final"><b id="final-depth">0</b> m</div>
+      <p id="final-layer" class="tag"></p>
+      <p class="grid" id="grid"></p>
+      <ul class="recap" id="recap"></ul>
+      <button class="btn primary" id="share" type="button">Share result</button>
+      <button class="btn ghost" id="again" type="button">Practice dig</button>
+      <p class="next" id="next-dig"></p>
+      <div class="stats" id="end-stats"></div>
+    </section>
+  </main>
+
+  <footer><a href="https://github.com/robertpierson/daily-digs" target="_blank" rel="noopener">Open source</a> · no ads, no tracking</footer>
+
+  <script src="prompts.js"></script>
+  <script src="logic.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
