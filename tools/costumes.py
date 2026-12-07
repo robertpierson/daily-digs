@@ -147,6 +147,14 @@ SPECIES = {
                   ear='koala', inner='#eef0f3', tail=None, eye='#1c1d22', nose='#2a2b31', face='koala'),
     'royal': dict(name='Royal groundhog', c='#bb8654', sh='#986840', li='#ddb183', be='#f8e8d0', ln='#3e2616',
                   ear='bear', inner='#f4a3a8', tail='stub', eye='#0e0805', nose='#3b2214', crown='#f5cf5a', cape='#c8343c'),
+    # mythics (0.5% each): one per box
+    'moonbunny': dict(name='Moon bunny', c='#dcd6f7', sh='#b6ace3', li='#f3f0ff', be='#ffffff', ln='#4f4680',
+                      ear='bunny', inner='#f7c6e6', tail='puff', eye='#5a4bd0', nose='#f08ac0', frost=True, frostc='#fff3a0', moon='#ffd84a'),
+    'yeti': dict(name='Yeti', c='#eef4fa', sh='#c4d3e3', li='#ffffff', be='#a9bfd8', ln='#4a5a72',
+                 ear='bear', inner='#a9bfd8', tail=None, eye='#1a2a40', nose='#33445e', bigmuzzle=True, frost=True, horns2='#d8cdb8'),
+    'galaxy': dict(name='Galaxy unicorn', c='#2e3275', sh='#1f2154', li='#454c9e', be='#545cb8', ln='#0f1030',
+                   ear='pony', inner='#c9a6ff', tail='mane', eye='#ffd36b', nose='#c9a6ff',
+                   horn='#fff3a0', mane=['#ff6bd6', '#a06bff', '#5fd0ff', '#7fffd4', '#fff3a0'], stars=True),
     'golden': dict(name='Golden groundhog', c='#f4c542', sh='#c9961c', li='#fff0a0', be='#ffe88a', ln='#7a5410',
                    ear='bear', inner='#e0a828', tail='stub', eye='#3a2808', nose='#7a5410', sparkle=True),
 }
@@ -206,6 +214,10 @@ def front(sp, pose=0):
     if sp.get('horn'):  # flowing mane behind the head
         for k, col in enumerate(sp['mane']):
             s.ell(cx - 9 + k * 0.3, o + 3 + k * 2.7, 3.1, 2.3, col, ln)
+    if sp.get('horns2'):
+        for side in (-1, 1):
+            b = cx + side * 3.2
+            s.poly([(b - 1.6, o + 4), (b + side * 1.6, o - 1.2), (b + 1.6, o + 4)], sp['horns2'], sp['ln'], '#b8ab92')
     # ears behind head
     e = sp.get('ear')
     if e == 'round':
@@ -378,7 +390,17 @@ def front(sp, pose=0):
             s.px(x, y, '#ffffff')
     if sp.get('frost'):
         for (x, y) in ((cx - 7, o + 5), (cx + 7, o + 7), (cx - 5, o + 21), (cx + 5, o + 23)):
-            s.px(x, y, '#9fe6ff')
+            s.px(x, y, sp.get('frostc', '#9fe6ff'))
+    if sp.get('moon'):  # crescent on the forehead
+        for (x, y) in ((cx - 1, o + 4), (cx - 2, o + 5), (cx - 2, o + 6), (cx - 1, o + 7), (cx, o + 7)):
+            s.px(x, y, sp['moon'])
+    if sp.get('stars'):  # a sky full of stars in the fur
+        for (x, y) in ((cx - 7, o + 7), (cx + 6, o + 5), (cx - 3, o + 4), (cx + 8, o + 11), (cx - 8, o + 12), (cx - 6, o + 21), (cx + 6, o + 22), (cx + 3, o + 18)):
+            if s.get(int(x), int(y)) in (sp['c'], sp['sh'], sp['li']):
+                s.px(x, y, '#ffffff')
+        for (x, y) in ((cx + 2, o + 6), (cx - 7, o + 18)):
+            if s.get(int(x), int(y)) in (sp['c'], sp['sh'], sp['li']):
+                s.px(x, y, '#fff3a0')
     return s
 
 

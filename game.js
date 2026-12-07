@@ -274,6 +274,7 @@ const RARITY = {
   common: { w: 50, color: '#d9d2c3', sell: 4 }, uncommon: { w: 28, color: '#7fd67f', sell: 8 },
   rare: { w: 14, color: '#6ab7ff', sell: 15 }, epic: { w: 6, color: '#c99af5', sell: 30 },
   legendary: { w: 1, color: '#ffd36b', sell: 60 },
+  mythic: { w: 0, color: '#ff5ad1', sell: 150 }, // fixed 0.5% per box, see odds()
 };
 const COSTUMES = {
   groundhog: { rarity: 'common', blurb: 'No disguise. Bold.' },
@@ -293,6 +294,9 @@ const COSTUMES = {
   dragon: { rarity: 'epic', blurb: 'Breathes fire. Allegedly.' },
   unicorn: { rarity: 'epic', blurb: 'Magical. Sparkly. Has buck teeth.' },
   golden: { rarity: 'legendary', blurb: 'A solid gold groundhog suit. Blinding.' },
+  moonbunny: { rarity: 'mythic', blurb: 'Hopped down from the moon. Still digs.' },
+  yeti: { rarity: 'mythic', blurb: 'Nobody has a clear photo. Now you know why.' },
+  galaxy: { rarity: 'mythic', blurb: 'Made of stars. And buck teeth.' },
   hamster: { rarity: 'uncommon', blurb: 'Cheeks full of snacks. Burrow Pass, day 2.' },
   frog: { rarity: 'rare', blurb: 'Ribbit. Burrow Pass, day 5.' },
   koala: { rarity: 'epic', blurb: 'Sleepy, fuzzy, loyal. Burrow Pass, day 10.' },
@@ -300,11 +304,17 @@ const COSTUMES = {
 };
 const costumeName = id => (id === 'groundhog' ? 'Just a groundhog' : COSTUME_ART[id].name);
 const BOXES = [
-  { id: 'backyard', name: 'Backyard Box', cost: 25, color: '#86c95f', dark: '#4e7f35', items: ['mouse', 'cat', 'bunny', 'raccoon', 'beaver'] },
-  { id: 'snowy', name: 'Snowy Box', cost: 40, color: '#8fd0f0', dark: '#4f8fb0', items: ['penguin', 'husky', 'polar', 'arcticfox', 'snowyhusky', 'leopard'] },
-  { id: 'wild', name: 'Wild Box', cost: 75, color: '#c99af5', dark: '#7d4fc0', items: ['fox', 'redpanda', 'dragon', 'unicorn', 'golden'] },
+  { id: 'backyard', name: 'Backyard Box', cost: 25, color: '#86c95f', dark: '#4e7f35', items: ['mouse', 'cat', 'bunny', 'raccoon', 'beaver', 'moonbunny'] },
+  { id: 'snowy', name: 'Snowy Box', cost: 40, color: '#8fd0f0', dark: '#4f8fb0', items: ['penguin', 'husky', 'polar', 'arcticfox', 'snowyhusky', 'leopard', 'yeti'] },
+  { id: 'wild', name: 'Wild Box', cost: 75, color: '#c99af5', dark: '#7d4fc0', items: ['fox', 'redpanda', 'dragon', 'unicorn', 'golden', 'galaxy'] },
 ];
-const odds = box => { const t = box.items.reduce((s, id) => s + RARITY[COSTUMES[id].rarity].w, 0); return box.items.map(id => [id, RARITY[COSTUMES[id].rarity].w / t]); };
+// mythics are a flat 0.5% each; everything else shares the rest by rarity weight
+const MYTHIC_P = 0.005;
+const odds = box => {
+  const myth = id => COSTUMES[id].rarity === 'mythic', rest = 1 - MYTHIC_P * box.items.filter(myth).length;
+  const t = box.items.reduce((s, id) => s + RARITY[COSTUMES[id].rarity].w, 0);
+  return box.items.map(id => [id, myth(id) ? MYTHIC_P : rest * RARITY[COSTUMES[id].rarity].w / t]);
+};
 
 // saves from before boxes: carrots become coins, the old worm suit is refunded, the leopard is kept
 if (store.coins == null) {
@@ -387,7 +397,7 @@ function renderShop() {
   document.querySelectorAll('#boxes canvas[data-c]').forEach(c => paintCostume(c, c.dataset.c, !store.locker[c.dataset.c]));
 }
 const RANK = Object.keys(RARITY); // common .. legendary
-const RARITY_NAME = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
+const RARITY_NAME = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', epic: 'Epic', legendary: 'Legendary', mythic: 'Mythic' };
 // spares = every copy past the first (Blooket style: sell for part of what a box costs)
 const spareCount = () => Object.values(store.locker).reduce((t, n) => t + Math.max(0, n - 1), 0);
 const spareValue = () => Object.entries(store.locker).reduce((t, [id, n]) => t + Math.max(0, n - 1) * RARITY[COSTUMES[id].rarity].sell, 0);
@@ -448,15 +458,30 @@ $('#boxes').addEventListener('click', e => {
 
 // The show: the chest drops in and rattles harder and harder while light leaks out of the lid
 // (white at first, then the prize's rarity color: a tell), the lid blows off, the costume pops out.
-// Rarer prizes rattle longer. Tap to skip ahead.
+// Epic and up take over the whole screen: it goes dark, pulses, thumps (legendary, mythic), then a
+// flash, shockwaves, screen-wide rays and confetti, and the rarity slams in. Tap to skip ahead.
 const ST_W = 88, ST_H = 104, Z = 2; // stage pixels; the chest is drawn 2x
+const RATTLE = [0.45, 0.58, 0.71, 1.2, 2, 3]; // seconds per rarity, common .. mythic
 let openRaf;
 function playOpening(box, id, done) {
   const c = $('#open-stage'), x = c.getContext('2d'), { lid, body } = chestOf(box.id);
   const rr = COSTUMES[id].rarity, col = RARITY[rr].color, lvl = RANK.indexOf(rr), img = skinImgs(id).sit;
-  const DROP = 0.18, POP = DROP + 0.45 + lvl * 0.13, cx = ST_W / 2, bodyY = ST_H - 4 - body.height * Z;
-  const parts = [], still = SCENE_REDUCED;
+  const DROP = 0.18, POP = DROP + RATTLE[lvl], cx = ST_W / 2, bodyY = ST_H - 4 - body.height * Z;
+  const parts = [], still = SCENE_REDUCED, big = lvl >= 3 && !still;
   let t0 = performance.now() - (still ? (POP + 1) * 1000 : 0), last = performance.now(), landed = still, lidS = null, flash = 0, revealed = false;
+  // full-screen layer (3 css px per pixel)
+  const fx = $('#open-fx'), fc = fx.getContext('2d'), card = $('.open-card'), banner = $('#open-banner');
+  const FW = Math.ceil(innerWidth / 3), FH = Math.ceil(innerHeight / 3);
+  fx.width = FW; fx.height = FH; fx.hidden = !big; card.style.transform = '';
+  $('#opening').classList.toggle('big', big); // room for the banner
+  banner.className = ''; banner.textContent = `${RARITY_NAME[rr].toUpperCase()}!`; banner.style.color = col;
+  const fxParts = [], rings = [], beats = lvl === 5 ? [0.3, 0.55, 0.75, 0.9] : lvl === 4 ? [0.45, 0.8] : [];
+  let fxFlash = 0, popped = false, beat = 0;
+  const paint = i => (lvl === 5 ? `hsl(${(performance.now() / 4 + i * 47) % 360} 95% 65%)` : [col, '#ffffff', col, '#ffd36b'][i % 4]);
+  const sr = c.getBoundingClientRect(), fcx = (sr.left + sr.width / 2) / 3, fcy = (sr.top + sr.height * 0.55) / 3;
+  const spray = (n, speed) => { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random()); fxParts.push({ x: fcx, y: fcy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 60, life: 1 + Math.random() * 1.5, c: paint(i), s: Math.random() < 0.4 ? 2 : 1 }); } };
+  const rain = n => { for (let i = 0; i < n; i++) fxParts.push({ x: Math.random() * FW, y: -Math.random() * FH * 0.8, vx: (Math.random() - 0.5) * 16, vy: 25 + Math.random() * 35, g: 0, life: 4 + Math.random() * 2, c: paint(i), s: Math.random() < 0.5 ? 2 : 1, w: Math.random() * 6 }); };
+
   const burst = (n, speed, colors, y) => {
     if (still) return;
     for (let i = 0; i < n; i++) {
@@ -464,7 +489,7 @@ function playOpening(box, id, done) {
       parts.push({ x: cx + (Math.random() - 0.5) * 40, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.5, life: 0.5 + Math.random() * 0.8, c: colors[i % colors.length], s: Math.random() < 0.3 ? 2 : 1 });
     }
   };
-  c.onclick = () => { const t = (performance.now() - t0) / 1000; if (t < POP) t0 = performance.now() - POP * 1000; };
+  $('#opening').onclick = e => { if (e.target.closest('button')) return; const t = (performance.now() - t0) / 1000; if (t < POP) t0 = performance.now() - POP * 1000; };
   x.imageSmoothingEnabled = false;
   cancelAnimationFrame(openRaf);
   const frame = now => {
@@ -480,6 +505,7 @@ function playOpening(box, id, done) {
       oy = Math.sin(t * (18 + k * 18)) > 0.75 - k * 0.4 ? -Math.round(1 + k * 3) : 0;
       lift = Math.max(0, Math.round(k * 6 * (0.4 + 0.6 * Math.sin(t * 45))));
       if (Math.random() < k * 0.8) burst(1, 30, [k < 0.6 ? '#fff6d0' : col], bodyY + oy - 1);
+      if (big && beat < beats.length && k >= beats[beat]) { beat++; fxFlash = 0.5; spray(18, 60); oy -= 6; } // thump
     } else if (!lidS) {
       lidS = { x: cx - CW, y: bodyY - LID_BASE * Z, vx: (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 20), vy: -170, rot: 0, vr: (Math.random() < 0.5 ? -1 : 1) * 12 };
       if (still) lidS.y = 999;
@@ -488,6 +514,47 @@ function playOpening(box, id, done) {
       if (lvl >= 3) burst(30, 80, ['#ffd36b', '#ff5ab4', '#6ab7ff', '#7fd67f'], bodyY);
     }
     const open = t >= POP, ko = open ? Math.min(1, (t - POP) / 0.25) : 0;
+    if (big) { // ---- whole-screen layer ----
+      if (open && !popped) {
+        popped = true; fxFlash = 1; rings.push(0);
+        spray(60 + lvl * 30, 150); rain(lvl === 5 ? 260 : lvl === 4 ? 180 : 110);
+        banner.className = `slam${lvl === 5 ? ' rainbow' : ''}`;
+      }
+      if (popped && lvl === 5 && rings.length < 3 && t - POP > rings.length * 0.35) rings.push(0); // mythic: triple shockwave
+      fc.clearRect(0, 0, FW, FH);
+      fc.fillStyle = `rgba(4,2,8,${open ? 0.6 : 0.6 * k})`; fc.fillRect(0, 0, FW, FH);
+      if (!open && k > 0) { // the screen pulses in the rarity color, faster and faster
+        const g = fc.createRadialGradient(fcx, fcy, 10, fcx, fcy, Math.hypot(FW, FH) / 2);
+        g.addColorStop(0, 'transparent'); g.addColorStop(1, col);
+        fc.globalAlpha = 0.55 * k * (0.5 + 0.5 * Math.sin(t * (6 + k * 24))); fc.fillStyle = g; fc.fillRect(0, 0, FW, FH); fc.globalAlpha = 1;
+      }
+      if (open) { // rays across the whole screen
+        const n = 20, R = Math.hypot(FW, FH), ang = t * 0.5;
+        fc.save(); fc.translate(fcx, fcy); fc.globalAlpha = Math.min(0.32, (t - POP) * 0.8);
+        for (let i = 0; i < n; i += 2) {
+          const a1 = ang + (i / n) * Math.PI * 2, a2 = ang + ((i + 1) / n) * Math.PI * 2;
+          fc.fillStyle = paint(i); fc.beginPath(); fc.moveTo(0, 0); fc.lineTo(Math.cos(a1) * R, Math.sin(a1) * R); fc.lineTo(Math.cos(a2) * R, Math.sin(a2) * R); fc.fill();
+        }
+        fc.restore();
+      }
+      for (let i = 0; i < rings.length; i++) { // shockwaves
+        rings[i] += dt * FW * 0.9;
+        const a = 1 - rings[i] / FW; if (a <= 0) continue;
+        fc.globalAlpha = a; fc.strokeStyle = paint(i); fc.lineWidth = 3;
+        fc.beginPath(); fc.arc(fcx, fcy, rings[i], 0, Math.PI * 2); fc.stroke(); fc.globalAlpha = 1;
+      }
+      for (let i = fxParts.length - 1; i >= 0; i--) {
+        const p = fxParts[i];
+        p.life -= dt; if (p.life <= 0 || p.y > FH + 4) { fxParts.splice(i, 1); continue; }
+        p.vy += p.g * dt; p.x += (p.vx + (p.w != null ? Math.sin(t * 3 + p.w) * 10 : 0)) * dt; p.y += p.vy * dt;
+        fc.fillStyle = p.c; fc.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+      }
+      if (fxFlash > 0) { fc.fillStyle = `rgba(255,255,255,${fxFlash})`; fc.fillRect(0, 0, FW, FH); fxFlash -= dt * 2; }
+      // the card shakes with the chest, then gets one big jolt when it pops
+      const jolt = open ? Math.max(0, 1 - (t - POP) * 2) * 10 : 0;
+      card.style.transform = !open ? `translate(${ox * 3}px, ${oy * 2}px) rotate(${ox * 0.5}deg)`
+        : jolt ? `translate(${(Math.random() - 0.5) * jolt}px, ${(Math.random() - 0.5) * jolt}px)` : '';
+    }
     const hx = cx;
     if (open) {
       // the costume springs up out of the chest, then bobs; light rays spin behind it
@@ -517,12 +584,13 @@ function playOpening(box, id, done) {
       x.fillStyle = p.c; x.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
     }
     if (flash > 0) { x.fillStyle = `rgba(255,255,255,${flash})`; x.fillRect(0, 0, ST_W, ST_H); flash -= dt * 5; }
-    if (ko >= 0.6 && !revealed) { revealed = true; done(); }
+    // big pulls let the banner land before the name shows
+    if (ko >= 0.6 && !revealed && (!big || t >= POP + 0.7)) { revealed = true; done(); }
     if (!still || !revealed) openRaf = requestAnimationFrame(frame);
   };
   openRaf = requestAnimationFrame(frame);
 }
-const closeOpening = () => { $('#opening').hidden = true; };
+const closeOpening = () => { $('#opening').hidden = true; $('.open-card').style.transform = ''; $('#open-banner').className = ''; };
 $('#open-ok').addEventListener('click', closeOpening);
 $('#open-wear').addEventListener('click', () => { wear(prize); closeOpening(); });
 

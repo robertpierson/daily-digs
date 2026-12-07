@@ -124,6 +124,7 @@ const POKES = {
   husky: ['shake', 'bone'], snowyhusky: ['hop', 'snowflake'], polar: ['jelly', 'fish'], arcticfox: ['spin', 'snowflake'],
   leopard: ['grow', 'star'], fox: ['flip', 'leaf'], redpanda: ['roll', 'leaf'], dragon: ['shake', 'flame'],
   unicorn: ['flip', 'sparkle'], golden: ['spin', 'coin'], frog: ['bounce', 'fly'], koala: ['wiggle', 'leaf'], royal: ['grow', 'crown'],
+  moonbunny: ['bounce', 'star'], yeti: ['jelly', 'snowflake'], galaxy: ['flip', 'sparkle'],
 };
 const S1 = p => Math.sin(p * Math.PI);
 const ANIMS = { // p: 0 -> 1 over the poke
