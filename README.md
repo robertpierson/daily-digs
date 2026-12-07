@@ -21,7 +21,7 @@ A free, open-source, ad-free daily word game. Your groundhog saw its shadow, so 
 
   Rarities: common, uncommon, rare, epic, legendary, and mythic (0.5% per box).
 
-  Every box opening is a show: the chest rattles harder the rarer the prize, light leaks out, the lid blows off. Epic and up take over the whole screen; mythics get rainbow shockwaves. Spares stack up in your Locker; sell them for part of a box's price (common 4 coins up to mythic 150).
+  Every box opening is a show: the chest rattles harder the rarer the prize, light leaks out, the lid blows off. Epic and up take over the whole screen. Mythics black out the screen, set off rainbow fireworks everywhere, then everything rushes into the chest and it bursts. Spares stack up in your Locker; sell them for part of a box's price (common 4 coins up to mythic 150).
 - **Burrow Pass**: play the daily dig days in a row. Your best streak unlocks coins (30, 60, 100, 200 and 300: enough for five Wild Boxes by day 14) and pass-only costumes: hamster (day 2), frog (day 5), koala (day 10) and the royal groundhog (day 30).
 - The groundhog wears the costume while it digs. Its buck teeth always give it away. Give a *Burrow legend* or better in costume and the disguise slips.
 - Tap the groundhog: every costume has its own move and pops its own emote (the cat wiggles for a fish, the husky shakes for a bone).

@@ -499,6 +499,11 @@ function playOpening(box, id, done) {
   banner.className = ''; banner.textContent = `${RARITY_NAME[rr].toUpperCase()}!`; banner.style.color = col;
   const fxParts = [], rings = [], beats = lvl === 5 ? [0.3, 0.55, 0.75, 0.9] : lvl === 4 ? [0.45, 0.8] : [];
   let fxFlash = 0, popped = false, beat = 0;
+  // mythic: the screen cuts to black, then rainbow fireworks go off all over it until it all rushes into the chest
+  const myth = lvl === 5 && big, fw = [];
+  let nextFw = 0.5;
+  fx.style.zIndex = '';
+  const boom = (bx, by, h, n = 46) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + Math.random() * 0.1, v = 40 + Math.random() * 70, life = 0.9 + Math.random() * 0.8; fw.push({ x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life, max: life, h: h + Math.random() * 60, g: 25 }); } };
   const paint = i => (lvl === 5 ? `hsl(${(performance.now() / 4 + i * 47) % 360} 95% 65%)` : [col, '#ffffff', col, '#ffd36b'][i % 4]);
   const sr = c.getBoundingClientRect(), fcx = (sr.left + sr.width / 2) / 3, fcy = (sr.top + sr.height * 0.55) / 3;
   const spray = (n, speed) => { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random()); fxParts.push({ x: fcx, y: fcy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 60, life: 1 + Math.random() * 1.5, c: paint(i), s: Math.random() < 0.4 ? 2 : 1 }); } };
@@ -527,7 +532,7 @@ function playOpening(box, id, done) {
       oy = Math.sin(t * (18 + k * 18)) > 0.75 - k * 0.4 ? -Math.round(1 + k * 3) : 0;
       lift = Math.max(0, Math.round(k * 6 * (0.4 + 0.6 * Math.sin(t * 45))));
       if (Math.random() < k * 0.8) burst(1, 30, [k < 0.6 ? '#fff6d0' : col], bodyY + oy - 1);
-      if (big && beat < beats.length && k >= beats[beat]) { beat++; fxFlash = 0.5; spray(18, 60); oy -= 6; } // thump
+      if (big && beat < beats.length && k >= beats[beat]) { beat++; if (myth) boom(fcx, fcy, Math.random() * 360, 90); else { fxFlash = 0.5; spray(18, 60); } oy -= 6; } // thump
     } else if (!lidS) {
       lidS = { x: cx - CW, y: bodyY - LID_BASE * Z, vx: (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 20), vy: -170, rot: 0, vr: (Math.random() < 0.5 ? -1 : 1) * 12 };
       if (still) lidS.y = 999;
@@ -541,11 +546,32 @@ function playOpening(box, id, done) {
         popped = true; fxFlash = 1; rings.push(0);
         spray(60 + lvl * 30, 150); rain(lvl === 5 ? 260 : lvl === 4 ? 180 : 110);
         banner.className = `slam${lvl === 5 ? ' rainbow' : ''}`;
+        fx.style.zIndex = ''; // the black lifts: the card shows again
       }
       if (popped && lvl === 5 && rings.length < 3 && t - POP > rings.length * 0.35) rings.push(0); // mythic: triple shockwave
+      if (myth && !open) { // blackout over everything, fireworks leave trails
+        fx.style.zIndex = '5';
+        fc.fillStyle = `rgba(0,0,0,${t < 0.5 ? 0.12 : 0.24})`; fc.fillRect(0, 0, FW, FH);
+        if (t > nextFw && t < POP - 0.55) { // faster and faster
+          nextFw = t + Math.max(0.06, 0.42 - (t - 0.5) * 0.18);
+          boom(FW * (0.1 + Math.random() * 0.8), FH * (0.1 + Math.random() * 0.7), Math.random() * 360, 45 + ((Math.random() * 40) | 0));
+        }
+        if (t > POP - 0.6) for (let i = 0; i < 8; i++) { // every color rushes into the middle
+          const a = Math.random() * Math.PI * 2, R = Math.hypot(FW, FH) / 2, sp = R / Math.max(0.1, POP - t);
+          fw.push({ x: fcx + Math.cos(a) * R, y: fcy + Math.sin(a) * R, vx: -Math.cos(a) * sp, vy: -Math.sin(a) * sp, life: 0.25, max: 0.25, h: Math.random() * 360, g: 0 });
+        }
+      } else {
       fc.clearRect(0, 0, FW, FH);
       fc.fillStyle = `rgba(4,2,8,${open ? 0.6 : 0.6 * k})`; fc.fillRect(0, 0, FW, FH);
-      if (!open && k > 0) { // the screen pulses in the rarity color, faster and faster
+      }
+      if (myth && open && t - POP < 3 && t > nextFw) { nextFw = t + 0.22; boom(FW * Math.random(), FH * Math.random() * 0.8, Math.random() * 360, 34); } // the party keeps going
+      for (let i = fw.length - 1; i >= 0; i--) {
+        const p = fw[i];
+        p.life -= dt; if (p.life <= 0) { fw.splice(i, 1); continue; }
+        p.vx *= 1 - dt * 0.8; p.vy = p.vy * (1 - dt * 0.8) + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        fc.fillStyle = `hsl(${p.h % 360} 100% ${45 + 35 * (p.life / p.max)}%)`; fc.fillRect(Math.round(p.x), Math.round(p.y), p.life > p.max * 0.6 ? 2 : 1, p.life > p.max * 0.6 ? 2 : 1);
+      }
+      if (!open && k > 0 && !myth) { // the screen pulses in the rarity color, faster and faster
         const g = fc.createRadialGradient(fcx, fcy, 10, fcx, fcy, Math.hypot(FW, FH) / 2);
         g.addColorStop(0, 'transparent'); g.addColorStop(1, col);
         fc.globalAlpha = 0.55 * k * (0.5 + 0.5 * Math.sin(t * (6 + k * 24))); fc.fillStyle = g; fc.fillRect(0, 0, FW, FH); fc.globalAlpha = 1;
@@ -612,7 +638,7 @@ function playOpening(box, id, done) {
   };
   openRaf = requestAnimationFrame(frame);
 }
-const closeOpening = () => { $('#opening').hidden = true; $('.open-card').style.transform = ''; $('#open-banner').className = ''; };
+const closeOpening = () => { $('#opening').hidden = true; $('#open-fx').style.zIndex = ''; $('.open-card').style.transform = ''; $('#open-banner').className = ''; };
 $('#open-ok').addEventListener('click', closeOpening);
 $('#open-wear').addEventListener('click', () => { wear(prize); closeOpening(); });
 
@@ -927,7 +953,7 @@ if (ADMIN) {
   panel.innerHTML = `<summary>Admin sandbox</summary><p>Separate save. Your real progress is untouched.</p>
     <button type="button" data-a="coins">+10,000 coins</button><button type="button" data-a="all">Unlock every costume</button>
     <button type="button" data-a="none">Empty the locker</button><button type="button" data-a="pass">Pass: 30-day streak</button>
-    <button type="button" data-a="luck" id="luck-btn">Boosted luck: 1 minute</button>
+    <button type="button" data-a="luck" id="luck-btn">Boosted luck: 1 minute</button><button type="button" data-a="unluck">Reset luck</button>
     <button type="button" data-a="replay">Replay today's dig</button><button type="button" data-a="wipe">Wipe sandbox</button>`;
   document.body.appendChild(panel);
   const ACT = {
@@ -937,6 +963,7 @@ if (ADMIN) {
     pass: () => { store.bestStreak = 30; store.claimed = []; },
     replay: () => { delete store.days[TODAY]; },
     luck: () => { store.luckUntil = Date.now() + 60000; luckTick(); },
+    unluck: () => { store.luckUntil = 0; luckTick(); },
   };
   // countdown on the button; shop odds update live while it runs
   let luckT;
