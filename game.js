@@ -289,12 +289,11 @@ const COSTUMES = {
   dragon: { rarity: 'epic', blurb: 'Breathes fire. Allegedly.' },
   unicorn: { rarity: 'epic', blurb: 'Magical. Sparkly. Has buck teeth.' },
   golden: { rarity: 'legendary', blurb: 'A solid gold groundhog suit. Blinding.' },
-  hamster: { rarity: 'pass', blurb: 'Cheeks full of snacks. Burrow Pass, day 2.' },
-  frog: { rarity: 'pass', blurb: 'Ribbit. Burrow Pass, day 5.' },
-  koala: { rarity: 'pass', blurb: 'Sleepy, fuzzy, loyal. Burrow Pass, day 10.' },
-  royal: { rarity: 'pass', blurb: 'King of the burrow. Burrow Pass, day 30.' },
+  hamster: { rarity: 'uncommon', blurb: 'Cheeks full of snacks. Burrow Pass, day 2.' },
+  frog: { rarity: 'rare', blurb: 'Ribbit. Burrow Pass, day 5.' },
+  koala: { rarity: 'epic', blurb: 'Sleepy, fuzzy, loyal. Burrow Pass, day 10.' },
+  royal: { rarity: 'legendary', blurb: 'King of the burrow. Burrow Pass, day 30.' },
 };
-RARITY.pass = { w: 0, color: '#ff7bac', refund: 0 };
 const costumeName = id => (id === 'groundhog' ? 'Just a groundhog' : COSTUME_ART[id].name);
 const BOXES = [
   { id: 'backyard', name: 'Backyard Box', cost: 25, color: '#86c95f', dark: '#4e7f35', items: ['mouse', 'cat', 'bunny', 'raccoon', 'beaver'] },
@@ -336,14 +335,14 @@ function renderShop() {
   document.querySelectorAll('#boxes canvas[data-box]').forEach(c => boxArt(c, BOXES.find(b => b.id === c.dataset.box)));
   document.querySelectorAll('#boxes canvas[data-c]').forEach(c => paintCostume(c, c.dataset.c, !store.locker[c.dataset.c]));
 }
-const RANK = Object.keys(RARITY); // common .. legendary, then pass
-const RARITY_NAME = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', epic: 'Epic', legendary: 'Legendary', pass: 'Pass only' };
+const RANK = Object.keys(RARITY); // common .. legendary
+const RARITY_NAME = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
 function renderLocker() {
   const ids = Object.keys(COSTUMES).sort((a, b) => (a === 'groundhog' ? -1 : b === 'groundhog' ? 1 : RANK.indexOf(COSTUMES[a].rarity) - RANK.indexOf(COSTUMES[b].rarity)));
   const owns = id => id === 'groundhog' || store.locker[id];
   $('#locker-count').textContent = `${ids.filter(owns).length} / ${ids.length} found`;
   $('#locker-grid').innerHTML = ids.map(id => {
-    const own = owns(id), rr = COSTUMES[id].rarity, where = rr === 'pass' ? 'Burrow Pass' : BOXES.find(b => b.items.includes(id))?.name;
+    const own = owns(id), rr = COSTUMES[id].rarity, where = BOXES.find(b => b.items.includes(id))?.name || 'Burrow Pass';
     return `<button type="button" data-wear="${id}" class="${world.skin === id ? 'on' : ''}${own ? '' : ' locked'}" style="--r:${RARITY[rr].color}" ${own ? '' : 'disabled'}
       title="${own ? esc(COSTUMES[id].blurb) : `Find it in the ${where}`}"><canvas data-c="${id}"></canvas><span>${esc(costumeName(id))}</span><em>${RARITY_NAME[rr]}</em>${store.locker[id] > 1 ? `<small>x${store.locker[id]}</small>` : ''}</button>`;
   }).join('');
@@ -428,7 +427,7 @@ function renderPass() {
   $('#pass-fill').style.width = `${Math.min(1, best / 30) * 100}%`;
   $('#pass-list').innerHTML = PASS.map(p => {
     const got = store.claimed.includes(p.day), open = best >= p.day;
-    const r = p.skin ? RARITY.pass.color : 'var(--gold)';
+    const r = p.skin ? RARITY[COSTUMES[p.skin].rarity].color : 'var(--gold)';
     return `<div class="tier${got ? ' got' : ''}" style="--r:${r}"><span class="day">Day ${p.day}</span><canvas data-pass="${p.day}"></canvas>
       <b>${p.skin ? esc(COSTUME_ART[p.skin].name) : `${p.coins} coins`}</b>
       <button class="btn ${open && !got ? 'primary' : 'ghost'}" data-claim="${p.day}" type="button" ${open && !got ? '' : 'disabled'}>${got ? 'Claimed' : open ? 'Claim' : `${p.day - best} more day${p.day - best > 1 ? 's' : ''}`}</button></div>`;
