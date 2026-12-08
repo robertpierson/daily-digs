@@ -57,18 +57,36 @@ function show(id) {
 $('#daynum').textContent = `#${DAY}`;
 $('#howto').open = innerWidth >= 900; // phones: folded so the groundhog shows
 
-let mode, qs, pack, idx, results, depth, timerStart, raf, locked, judging, shovels;
+let mode, qs, pack, idx, results, depth, used, lastTick, raf, locked, judging, shovels;
 const SHOVELS = 3; // endless mode: run out of time this many times and the dig is over
 const input = $('#answer');
 
 // Play starts right away. The AI judge loads in the background; until it's ready, Wikipedia judges alone.
 const judgeProgress = (f, text) => { $('#ai-status').textContent = `${text}... ${Math.round(f * 100)}%`; };
 let aiOK = false;
+const aiStatus = t => { $('#ai-status').textContent = t; };
 function wakeJudge() {
-  if (!aiOK) return;
-  loadJudge(judgeProgress).then(() => { $('#ai-status').textContent = 'The AI judge is awake.'; })
-    .catch(e => { $('#ai-status').textContent = `The AI judge could not start (${e.message}). Wikipedia is judging instead.`; });
+  if (smart === 'low' && !FORCED) return aiStatus('AI smartness Low: Wikipedia judges alone. Instant, nothing to download.');
+  if (smart !== 'home' && !aiOK) return aiStatus("This browser can't run the AI judge, so Wikipedia judges alone. Try Low or Home PC.");
+  const level = smart;
+  loadJudge(judgeProgress).then(() => aiStatus(level === 'home' ? 'The home PC AI is judging (Qwen3.5 9B).' : 'The AI judge is awake.'))
+    .catch(e => {
+      if (level !== smart) return;
+      if (level === 'home') { // PC off: this device's own level for now (not saved, so next visit tries the PC again)
+        homeDown = true; setSmart(deviceSmart(), false); renderSmart();
+        return smart === 'low' ? aiStatus('The home PC AI is off right now, so Wikipedia judges alone. Pick a smarter AI above if this device can take it.') : wakeJudge();
+      }
+      aiStatus(`The AI judge could not start (${e.message}). Wikipedia is judging instead.`);
+    });
 }
+let homeDown = false;
+function renderSmart() {
+  $('#smart').hidden = $('#smart-label').hidden = smart === 'home' && !homeDown; // the picker only shows when the home PC isn't judging
+  $('#smart').innerHTML = Object.entries(SMARTS).map(([id, d]) =>
+    `<button type="button" data-smart="${id}" class="${smart === id ? 'on' : ''}" aria-pressed="${smart === id}"><b>${d.name}</b><small>${d.note}</small></button>`).join('');
+}
+$('#smart').addEventListener('click', e => { const b = e.target.closest('[data-smart]'); if (b) { setSmart(b.dataset.smart); renderSmart(); wakeJudge(); } });
+renderSmart();
 const seed = () => (Math.random() * 1e9) | 0;
 // prompts: daily = same 7 for everyone, endless = whole pool shuffled, pack/party = 7 given
 function startDig(m, list, partyTime) {
@@ -95,14 +113,24 @@ function nextPrompt() {
   $('#answer-form').hidden = false; $('#reveal').hidden = true;
   input.value = ''; input.disabled = false; feedback('');
   input.focus();
-  timerStart = performance.now(); locked = false; judging = false;
+  used = 0; lastTick = performance.now(); locked = false; judging = false;
   tick();
 }
 
+// The clock counts frames, not wall time: a frame can add at most 0.25 s, so a laggy device that freezes for
+// a few seconds doesn't lose that time. It pauses while the AI thinks. Time spent in another tab still counts.
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = performance.now();
+  else if (hiddenAt && !judging) { used += (performance.now() - hiddenAt) / 1000; hiddenAt = 0; lastTick = performance.now(); }
+});
 function tick() {
   if (locked) return;
+  const now = performance.now();
+  if (!judging) used += Math.min(0.25, Math.max(0, now - lastTick) / 1000);
+  lastTick = now;
   if (judging) { raf = requestAnimationFrame(tick); return; } // clock pauses while the AI thinks
-  const left = Math.max(0, TIME - (performance.now() - timerStart) / 1000);
+  const left = Math.max(0, TIME - used);
   $('#bar').style.width = `${(left / TIME) * 100}%`;
   $('#bar').classList.toggle('low', left < 5);
   $('#time').textContent = Math.ceil(left);
@@ -133,12 +161,10 @@ $('#answer-form').addEventListener('submit', async e => {
   const typed = input.value.trim();
   if (locked || judging || !typed) return;
   judging = true; input.disabled = true; feedback('');
-  const t0 = performance.now();
   $('#judging').hidden = false;
   let r;
   try { r = await judge(curQ(), typed); } catch (err) { r = null; console.error(err); }
   judging = false; $('#judging').hidden = true;
-  timerStart += performance.now() - t0;
   if (locked) return;
   input.disabled = false; input.focus();
   if (!r || !r.valid || !closeEnough(typed, r.answer)) {
@@ -266,8 +292,8 @@ function home() {
 
 canRunAI().then(ok => {
   aiOK = ok;
-  if (!ok) { $('#ai-status').textContent = "This browser can't run the AI judge, so Wikipedia judges alone. Chrome or Edge on a computer gets the AI."; return; }
-  if (localStorage.getItem('daily-digs:judge-ready')) wakeJudge(); // cached: wake it now
+  // Low and Home PC are cheap to start; browser models wake now only if they're already downloaded
+  if (smart === 'low' || smart === 'home' || !ok || localStorage.getItem('daily-digs:judge-ready')) wakeJudge();
 });
 
 // ---------- coins, boxes, locker ----------
@@ -711,14 +737,86 @@ store.name ||= 'Groundhog';
 $('#party-name').value = store.name;
 const cleanName = n => String(n || '').replace(/[^\p{L}\p{N} .'_-]/gu, '').trim().slice(0, 14) || 'Groundhog';
 const okSkin = k => (COSTUME_ART[k] ? k : 'groundhog');
-let peerLib;
-const loadPeer = () => (peerLib ||= new Promise((ok, no) => {
-  const sc = document.createElement('script');
-  sc.src = window.NB ? '/vendor/peerjs-1.5.4.min.js' : 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-  sc.onload = () => ok(window.Peer); sc.onerror = () => { peerLib = null; no(new Error('Could not reach the party server')); };
-  document.head.appendChild(sc);
-}));
-const partyStatus = t => { $('#party-status').textContent = t; };
+// ---------- party line ----------
+// Messages go through our own site (/sb -> Supabase party_sync), not peer-to-peer: school Wi-Fi blocks WebRTC and
+// the PeerJS server, which left guests stuck on "Joining...". Same shape as PeerJS (Peer, connect, on, send) so the
+// party code above and below didn't change. Each peer polls about twice a second while in a party.
+const PARTY_RPC = location.origin + '/sb/rest/v1/rpc/party_sync', PARTY_KEY = 'sb_publishable_NvM_xPnRLMXOeF-Xcilznw_mWHqWDZD';
+class Emitter {
+  h = {};
+  on(e, f) { (this.h[e] ||= []).push(f); return this; }
+  emit(e, ...a) { (this.h[e] || []).slice().forEach(f => f(...a)); }
+}
+class Line extends Emitter {
+  constructor(me, peer) { super(); this.me = me; this.peer = peer; this.open = false; }
+  send(d) { if (this.open) this.me.out.push({ to: this.peer, body: d }); }
+  close() { if (this.open) this.me.out.push({ to: this.peer, body: { t: '__bye' } }); this.drop(); }
+  drop() { if (this.done) return; this.done = true; this.open = false; this.me.lines.delete(this.peer); this.emit('close'); }
+}
+class RelayPeer extends Emitter {
+  constructor(id) {
+    super();
+    this.id = id || 'g-' + crypto.randomUUID().slice(0, 18);
+    this.out = []; this.lines = new Map(); this.destroyed = false; this.disconnected = false; this.claim = true;
+    setTimeout(() => this.sync(), 0);
+  }
+  connect(id) {
+    const l = new Line(this, id); this.lines.set(id, l);
+    this.out.push({ to: id, body: { t: '__open' } });
+    setTimeout(() => { if (!l.open && !l.done) { l.done = true; this.lines.delete(id); this.emit('error', { type: 'peer-unavailable' }); } }, 12000);
+    return l;
+  }
+  reconnect() {}
+  destroy() {
+    if (this.destroyed) return;
+    this.lines.forEach(l => l.close()); this.destroyed = true;
+    if (this.out.length) this.post(); // say bye
+  }
+  post() {
+    const msgs = this.out.splice(0, 40);
+    return fetch(PARTY_RPC, { method: 'POST', signal: AbortSignal.timeout(8000), keepalive: this.destroyed, // bye still goes out as the tab closes
+      headers: { apikey: PARTY_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ me: this.id, msgs, watch: [...this.lines.keys()].slice(0, 10), claim: this.claim }) })
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error('party server ' + r.status))))
+      .catch(e => { this.out.unshift(...msgs); throw e; }); // keep them for the next try
+  }
+  async sync() {
+    if (this.destroyed) return;
+    try {
+      const r = await this.post();
+      if (this.claim) {
+        if (r.taken) { this.destroyed = true; return this.emit('error', { type: 'unavailable-id' }); }
+        this.claim = false; this.emit('open', this.id);
+      }
+      if (this.disconnected) this.disconnected = false;
+      for (const { from, body } of r.msgs || []) {
+        let l = this.lines.get(from);
+        if (body?.t === '__open') {
+          if (l) { this.out.push({ to: from, body: { t: '__ok' } }); continue; } // they lost us for a moment: say hi again
+          l = new Line(this, from); l.open = true; this.lines.set(from, l);
+          this.out.push({ to: from, body: { t: '__ok' } });
+          this.emit('connection', l);
+        } else if (!l) continue;
+        else if (body?.t === '__ok') { if (!l.open) { l.open = true; l.emit('open'); } }
+        else if (body?.t === '__bye') l.drop();
+        else if (l.open) l.emit('data', body);
+      }
+      for (const id of r.gone || []) {
+        const l = this.lines.get(id);
+        if (l && !l.open) { l.done = true; this.lines.delete(id); this.emit('error', { type: 'peer-unavailable' }); }
+        else l?.drop();
+      }
+    } catch (e) {
+      if (this.claim) { this.destroyed = true; return this.emit('error', { message: "couldn't reach the party server" }); }
+      if (!this.disconnected) { this.disconnected = true; this.emit('disconnected'); }
+    }
+    if (!this.destroyed) setTimeout(() => this.sync(), this.out.length ? 150 : 500);
+  }
+}
+const loadPeer = async () => RelayPeer;
+addEventListener('pagehide', () => party.peer?.destroy()); // closing the tab says bye, so friends see you leave right away
+// busy: a little digging spinner so joining never looks frozen
+const partyStatus = (t, busy = false) => { const el = $('#party-status'); el.textContent = t; el.classList.toggle('busy', busy); };
 const myInfo = () => ({ name: store.name, skin: world.skin });
 
 // what I tell the party about me (name, costume, score)
@@ -790,7 +888,7 @@ let connecting = false;
 async function createParty(tries = 3, retry) {
   if ((connecting && !retry) || party.peer) return;
   connecting = true;
-  partyStatus('Making a party...');
+  partyStatus('Making a party...', true);
   try {
     const Peer = await loadPeer();
     const code = Array.from({ length: 4 }, () => CODE_ABC[(Math.random() * CODE_ABC.length) | 0]).join('');
@@ -825,7 +923,7 @@ function hookHost(peer, code, tries) {
   conn.on('data', guestGot);
   conn.on('close', () => {
     if (party.peer !== peer || party.hostConn !== conn || party.bye) return;
-    if (tries > 0 && !peer.destroyed) { partyStatus('Lost the party, reconnecting...'); return setTimeout(() => hookHost(peer, code, tries - 1), 1500); }
+    if (tries > 0 && !peer.destroyed) { partyStatus('Lost the party, reconnecting...', true); return setTimeout(() => hookHost(peer, code, tries - 1), 1500); }
     leaveParty(); toast('The party ended.');
   });
 }
@@ -834,7 +932,7 @@ async function joinParty(code) {
   if (code.length !== 4) return partyStatus('Party codes are 4 letters.');
   if (connecting || party.peer) return;
   connecting = true;
-  partyStatus('Joining...');
+  partyStatus('Joining...', true);
   try {
     const Peer = await loadPeer(), peer = new Peer();
     peer.on('open', () => { if (!party.hostConn) hookHost(peer, code, 3); });

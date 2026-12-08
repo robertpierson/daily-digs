@@ -14,11 +14,24 @@ if (NB) self.ddFetch = async req => {
   const bad = parts.find(r => !r.ok); if (bad) return bad;
   return new Response(new Blob(await Promise.all(parts.map(r => r.blob()))), { headers: { 'Content-Type': 'application/octet-stream' } });
 };
-// Phones and low-memory devices get the small model (~0.5 GB), computers the 2B one (~1.2 GB).
-// ?model=<WebLLM model id> picks another (e.g. a bigger one on a strong PC).
-const SMALL_DEVICE = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) < 8;
-const WEBLLM_MODEL = new URLSearchParams(location.search).get('model')
-  || (SMALL_DEVICE || NB ? 'Qwen3.5-0.8B-q4f16_1-MLC' : 'Qwen3.5-2B-q4f16_1-MLC'); // /nb only hosts the small one
+// How smart the judge is, picked by the player (saved). Bigger models judge better but load and think slower.
+//   home (default): a 9B model on the owner's home PC, reached through /api/ai.
+//   When the PC is off, the game drops to what this device can run: low on Chromebooks/phones, else mid or high.
+//   low: no AI, Wikipedia alone (instant, nothing to download).
+//   mid / high: an open model in the browser (~0.5 GB / ~1.2 GB). /nb only hosts the mid one.
+// ?model=<WebLLM model id> forces a browser model (e.g. a bigger one on a strong PC).
+const WEAK_DEVICE = /CrOS/.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) < 8;
+const SMARTS = {
+  low: { name: 'Low', note: 'instant' },
+  mid: { name: 'Medium', note: '0.5 GB', model: 'Qwen3.5-0.8B-q4f16_1-MLC' },
+  ...(NB ? {} : { high: { name: 'High', note: '1.2 GB', model: 'Qwen3.5-2B-q4f16_1-MLC' } }),
+  home: { name: 'Home PC', note: '9B' },
+};
+const FORCED = new URLSearchParams(location.search).get('model');
+let smart = (() => { try { return localStorage.getItem('daily-digs:smart'); } catch { return null; } })();
+if (!SMARTS[smart]) smart = 'home'; // everyone starts on the home PC; the picker is the fallback
+const deviceSmart = () => (WEAK_DEVICE ? 'low' : NB ? 'mid' : 'high'); // when the home PC is off: what this device can run without lag
+const AI_URL = location.origin + '/api/ai';
 
 const RARITIES = ['very common', 'common', 'uncommon', 'rare', 'very rare', 'ultra rare'];
 
@@ -69,9 +82,38 @@ const canRunAI = async () => (await hasWebGPU()) || (await hasChromeAI());
 
 // backend.ask(task, text) -> parsed JSON. onProgress(fraction 0..1, text)
 // WebGPU model first: it's much faster than Chrome's built-in AI, which can also sit on a silent multi-GB install.
+function setSmart(level, keep = true) {
+  if (!SMARTS[level] || level === smart) return;
+  smart = level; if (keep) try { localStorage.setItem('daily-digs:smart', level); } catch {}
+  const old = judgeBackend; judgeBackend = null; judgeLoading = null; old?.unload?.(); // free the GPU
+}
+// the home PC answers in ~0.3 s when it's on; one quick check before trusting it
+const homeBackend = () => ({
+  name: 'Home PC',
+  ask: async (task, text) => {
+    const r = await fetch(AI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(9000),
+      body: JSON.stringify({ system: task.system, text, schema: task.schema, max: task.maxTokens }) });
+    if (!r.ok) throw new Error('home PC ' + r.status);
+    return r.json();
+  },
+});
 function loadJudge(onProgress = () => {}) {
   if (judgeBackend) return Promise.resolve(judgeBackend);
+  if (smart === 'low' && !FORCED) return Promise.reject(new Error('low'));
+  const level = smart;
   return judgeLoading ||= (async () => {
+    if (level === 'home' && !FORCED) {
+      onProgress(0.5, 'Calling the home PC');
+      const r = await fetch(AI_URL, { signal: AbortSignal.timeout(6000) }).then(r => r.json()).catch(() => ({}));
+      if (!r.ok) throw new Error('the home PC is off');
+      const b = homeBackend();
+      onProgress(0.8, 'Waking up the home PC AI');
+      for (let i = 0; ; i++) { // a cold PC takes ~30 s to load the model into its GPU
+        try { await b.ask(FIT, 'Prompt: "Name a fruit"\nAnswer: apple\nNote: Apple: An apple is the round, edible fruit of an apple tree.\nIs apple really a fruit?'); break; }
+        catch (e) { if (i >= 4 || level !== smart) throw e; }
+      }
+      return level === smart ? (judgeBackend = b) : Promise.reject(new Error('changed'));
+    }
     if (!(await hasWebGPU()) && (await hasChromeAI())) {
       const make = task => LanguageModel.create({
         initialPrompts: [{ role: 'system', content: task.system }],
@@ -84,6 +126,7 @@ function loadJudge(onProgress = () => {}) {
       });
     }
     navigator.storage?.persist?.().catch(() => {}); // ask the browser not to evict the download
+    const WEBLLM_MODEL = FORCED || SMARTS[level].model;
     const webllm = await import(WEBLLM_URL);
     const make = appConfig => webllm.CreateMLCEngine(WEBLLM_MODEL, {
       appConfig,
@@ -100,6 +143,7 @@ function loadJudge(onProgress = () => {}) {
     const engine = ours ? await make(ours).catch(() => make(undefined)) : await make(undefined); // our copy first, then Hugging Face
     const b = {
       name: WEBLLM_MODEL,
+      unload: () => engine.unload().catch(() => {}),
       ask: async (task, text) => parseJSON((await engine.chat.completions.create({
         messages: [{ role: 'system', content: task.system }, { role: 'user', content: text }],
         temperature: 0, max_tokens: task.maxTokens,
@@ -112,6 +156,7 @@ function loadJudge(onProgress = () => {}) {
     await b.ask(RATE, 'Prompt: "Name a fruit"\nAnswer: apple');
     await b.ask(FIT, 'Prompt: "Name a fruit"\nAnswer: apple\nNote: Apple: An apple is the round, edible fruit of an apple tree.\nIs apple really a fruit?');
     try { localStorage.setItem('daily-digs:judge-ready', '1'); } catch {}
+    if (level !== smart) { b.unload(); throw new Error('changed'); } // picked another level while loading
     return (judgeBackend = b);
   })().catch(e => { judgeLoading = null; throw e; });
 }
@@ -206,9 +251,11 @@ async function judge(q, typed) {
   const rated = await rate;
   const said = String(rated.what || '').split(/[;.]/)[0].trim().slice(0, 50);
   // no AI yet: the short description or first sentence must name what the prompt asks for
+  let offline = false; // the AI dropped out mid-answer (home PC went off): judge from the entry, don't cache
   const fit = async r => !b ? looseFit(q, r)
     : (await b.ask(FIT, `Prompt: "${q}"\nAnswer: ${answer}${said ? ` (${said})` : ''}`
-      + `\nNote: ${r.note || 'none (lookup failed)'}\nIs ${answer} really ${ask}?`)).fits === 'yes'
+      + `\nNote: ${r.note || 'none (lookup failed)'}\nIs ${answer} really ${ask}?`)
+      .catch(() => { offline = true; return { fits: looseFit(q, r) ? 'yes' : 'no' }; })).fits === 'yes'
       || (topicHit(q, said) && mentions(q, r.note)) // backstop a flaky "no" only when the reference agrees
       || foodRole(q, r); // "chicken" for a pizza topping: the entry is about the bird, but it's a food
   // word-play prompts are settled by the spelling rule plus the dictionary
@@ -220,6 +267,6 @@ async function judge(q, typed) {
   const what = valid ? said || (ref.desc || '').split(/[,;]/)[0].slice(0, 60) : '';
   const aiIdx = rated.rarity ? Math.max(0, RARITIES.indexOf(rated.rarity)) : null;
   const r = { valid, answer: answer.replace(/ \(.*\)$/, ''), what, rarity: RARITIES[blendRarity(aiIdx, word ? null : ref.views)] };
-  if (ref.found && b) { judgeCache[key] = r; saveJudgeCache(); }
+  if (ref.found && b && !offline) { judgeCache[key] = r; saveJudgeCache(); }
   return r;
 }

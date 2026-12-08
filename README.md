@@ -37,14 +37,17 @@ There are no answer lists. Every answer is checked live (`judge.js`):
 
 About one second per answer. Play starts instantly: while the AI is still loading, Wikipedia judges alone.
 
-Which AI runs:
+Pick how smart the judge is on the home screen (**AI smartness**):
 
-- **[Qwen3.5](https://huggingface.co/Qwen)** in the browser via [WebLLM](https://github.com/mlc-ai/web-llm) and WebGPU: the 0.8B model on phones (about 400 MB), the 2B model on computers (about 1.2 GB). Downloaded once, then cached; the page shows the megabytes as they come in.
-- **Chrome's built-in AI** (Gemini Nano) only if there's no WebGPU.
+- **Low**: no AI, Wikipedia judges alone. Instant, nothing to download. The default on Chromebooks, phones and low-memory devices, where a browser model makes the game lag.
+- **Medium / High**: [Qwen3.5](https://huggingface.co/Qwen) 0.8B (about 0.5 GB) or 2B (about 1.2 GB) in the browser via [WebLLM](https://github.com/mlc-ai/web-llm) and WebGPU. Downloaded once, then cached. High is the default on computers. Without WebGPU, Chrome's built-in AI (Gemini Nano) is used instead.
+- **Home PC**: Qwen3.5 9B on the owner's home PC (RTX 4070), reached through `/api/ai`. Smartest, and light on the device playing. When the PC is off, Wikipedia judges alone.
 
-The AI runs on your device. The only thing sent anywhere is your answer word, to Wikipedia and Wiktionary. Without WebGPU the game still works, judged by Wikipedia alone. Power users can try a bigger model with `?model=<WebLLM model id>`, e.g. `?model=Qwen3.5-4B-q4f16_1-MLC`.
+With Low, Medium and High only your answer word leaves your device (to Wikipedia and Wiktionary). With Home PC the prompt, your answer and its Wikipedia note also go to the home PC. Power users can force a browser model with `?model=<WebLLM model id>`, e.g. `?model=Qwen3.5-4B-q4f16_1-MLC`.
 
-Parties connect players directly (WebRTC through [PeerJS](https://peerjs.com)). PeerJS's free public server only introduces players to each other. What gets shared with your party: your name, costume and scores.
+How Home PC works: `tools/home-ai/bridge.js` runs on the PC next to [Ollama](https://ollama.com). It opens a free Cloudflare quick tunnel and posts the tunnel's address to Supabase (`ai_host`, migration `20261208000000_home_ai_host.sql`). `api/ai.js` on Vercel looks the address up and passes judge calls through, so school filters only ever see daily-digs.vercel.app. The bridge only takes judge-shaped calls (short text in, at most 64 tokens of JSON out) and is rate limited. `start-hidden.vbs` starts it at login with no window.
+
+Parties talk through this site: each player's game posts and picks up party messages about twice a second (`/sb` -> Supabase `party_sync`, migration `20261208010000_party_relay.sql`). No peer-to-peer, so school Wi-Fi that blocks WebRTC can't stop a join. Messages are deleted once delivered and anything left over after 10 minutes. What gets shared with your party: your name, costume and scores.
 
 ## Flashing lights
 
@@ -80,11 +83,11 @@ Inspired by rare-answer daily trivia games. Not affiliated with any of them. MIT
 [daily-digs.vercel.app/nb](https://daily-digs.vercel.app/nb) is the same game, saves and parties included, for networks
 whose filters block code and AI hosts. It loads nothing from unpkg, esm.run, Google Fonts or Hugging Face:
 
-- PeerJS, the WebLLM engine, the model library and the fonts are served from this site (`vendor/`).
+- The WebLLM engine, the model library and the fonts are served from this site (`vendor/`). Parties and the Home PC AI also go through this site.
 - The AI judge model (Qwen3.5 0.8B) comes from our own copy on GitHub Pages,
   [robertpierson/daily-digs-judge](https://github.com/robertpierson/daily-digs-judge), with Hugging Face as a backup.
   Its biggest file is stored in two parts (GitHub's 100 MB limit) and joined in the browser.
-- Still outside: Wikipedia (the reference judge) and the PeerJS party server. If a network blocks those,
+- Still outside: Wikipedia (the reference judge). If a network blocks it,
   the game says so and keeps going.
 
 `vendor/web-llm-0.2.89.js` is the npm build of @mlc-ai/web-llm 0.2.89 with one change: model files are fetched

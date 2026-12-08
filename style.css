@@ -226,7 +226,8 @@ footer a { color: inherit; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* difficulty picker */
-.diff { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 12px; }
+.diff { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
+.diff-label { margin: 12px 0 0; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
 .diff button { display: grid; gap: 1px; padding: 7px 2px 6px; border: 0; cursor: pointer; font: inherit; color: var(--muted); background: rgba(0, 0, 0, 0.3); }
 .diff b { font-family: 'Pixelify Sans', monospace; font-size: 15px; font-weight: 600; }
 .diff small { font-size: 11px; }
@@ -345,3 +346,10 @@ select { font: inherit; font-size: 17px; color: var(--ink); background: var(--wo
 #acct-form { display: grid; gap: 0; }
 #acct-form .field { margin: 8px 0 0; }
 #acct-go { margin-top: 12px; padding: 14px 22px; }
+/* party: joining / making spinner, a pixel shovel-dirt square turning in steps */
+#party-status.busy::before { content: ''; display: inline-block; width: 10px; height: 10px; vertical-align: -1px;
+  background: var(--gold); box-shadow: 12px 0 0 #8d5a37, 24px 0 0 #8d5a37; margin-right: 32px; animation: partydig 0.9s steps(3) infinite; }
+@keyframes partydig { 0% { box-shadow: 12px 0 0 #8d5a37, 24px 0 0 #8d5a37; background: var(--gold); }
+  33% { box-shadow: 12px 0 0 var(--gold), 24px 0 0 #8d5a37; background: #8d5a37; }
+  66% { box-shadow: 12px 0 0 #8d5a37, 24px 0 0 var(--gold); background: #8d5a37; } }
+@media (prefers-reduced-motion: reduce) { #party-status.busy::before { animation: none !important; } }

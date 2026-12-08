@@ -1,0 +1,81 @@
+// Home PC AI bridge for Daily Digs: lets the game (even on a Chromebook) use a big model running on a home PC.
+//   game -> daily-digs.vercel.app/api/ai -> Cloudflare quick tunnel -> this bridge (127.0.0.1:8787) -> Ollama (127.0.0.1:11434)
+// Only judge-shaped calls get through: short text in, at most 64 tokens of JSON out, rate limited.
+// Needs: Ollama with the model pulled, cloudflared, and a key in %USERPROFILE%\dd-ai\key.txt whose sha256 is in ai_host.key_hash.
+// Run: node bridge.js   (start-hidden.vbs runs it at login with no window)
+const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+
+const MODEL = process.env.DD_MODEL || 'qwen3.5:9b';
+const PORT = 8787, OLLAMA = 'http://127.0.0.1:11434';
+const SB = 'https://muxtzcunesktyaanhvcg.supabase.co', SB_KEY = 'sb_publishable_NvM_xPnRLMXOeF-Xcilznw_mWHqWDZD';
+const KEY = fs.readFileSync(path.join(process.env.USERPROFILE || process.env.HOME, 'dd-ai', 'key.txt'), 'utf8').trim();
+const CLOUDFLARED = process.env.CLOUDFLARED || 'C:\\Program Files (x86)\\cloudflared\\cloudflared.exe';
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+
+// ponytail: one global limit for everyone, per-IP limits if strangers ever hog it
+let windowStart = Date.now(), used = 0, busy = 0;
+const allow = () => {
+  if (Date.now() - windowStart > 60000) { windowStart = Date.now(); used = 0; }
+  return ++used <= 240 && busy < 4;
+};
+
+async function judge(b) {
+  const ok = b && typeof b.system === 'string' && typeof b.text === 'string' && b.schema && typeof b.schema === 'object'
+    && b.system.length <= 3000 && b.text.length <= 1500 && JSON.stringify(b.schema).length <= 1000;
+  if (!ok) return [400, { error: 'bad request' }];
+  const r = await fetch(OLLAMA + '/api/chat', {
+    method: 'POST', signal: AbortSignal.timeout(60000), // the first call loads the model: ~30 s cold, ~0.3 s warm
+    body: JSON.stringify({
+      model: MODEL, stream: false, think: false, format: b.schema, keep_alive: '30m',
+      messages: [{ role: 'system', content: b.system }, { role: 'user', content: b.text }],
+      options: { temperature: 0, num_predict: Math.min(64, Math.max(1, b.max | 0 || 40)) },
+    }),
+  });
+  if (!r.ok) return [502, { error: 'ollama ' + r.status }];
+  const raw = (await r.json()).message?.content || '';
+  try { return [200, JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1))]; }
+  catch { return [200, Object.fromEntries([...raw.matchAll(/"(\w+)"\s*:\s*"([^"]*)"/g)].map(m => [m[1], m[2]]))]; }
+}
+
+http.createServer((req, res) => {
+  const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+  if (req.url !== '/judge') return send(404, { error: 'not found' });
+  if (req.method === 'GET') { // someone opened the game: start loading the model now so their first answer is quick
+    fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: MODEL, keep_alive: '30m' }) }).catch(() => {});
+    return send(200, { ok: true, model: MODEL });
+  }
+  if (req.method !== 'POST') return send(405, { error: 'method' });
+  if (!allow()) return send(429, { error: 'busy' });
+  let body = '';
+  req.on('data', c => { body += c; if (body.length > 8000) req.destroy(); });
+  req.on('end', async () => {
+    busy++;
+    try { const [code, out] = await judge(JSON.parse(body)); send(code, out); }
+    catch (e) { send(500, { error: String(e.message || e) }); }
+    finally { busy--; }
+  });
+}).listen(PORT, '127.0.0.1', () => log('bridge on', PORT, 'model', MODEL));
+
+const publish = url => fetch(SB + '/rest/v1/rpc/set_ai_host', {
+  method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ key: KEY, new_url: url }),
+}).then(r => r.json()).then(ok => log('published', url, ok)).catch(e => log('publish failed', e.message));
+
+// quick tunnel: free, no account, new URL each start. Restart it if it dies.
+function tunnel() {
+  const cf = spawn(CLOUDFLARED, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${PORT}`], { windowsHide: true });
+  let found = false;
+  const read = d => {
+    const m = String(d).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+    if (m && !found) { found = true; publish(m[0]); }
+  };
+  cf.stdout.on('data', read); cf.stderr.on('data', read);
+  cf.on('exit', code => { log('tunnel exited', code); publish(null); setTimeout(tunnel, 5000); });
+}
+tunnel();
+// keep the URL fresh (get_ai_host ignores URLs older than a day)
+setInterval(async () => {
+  const r = await fetch(SB + '/rest/v1/rpc/get_ai_host', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.json()).catch(() => null);
+  if (r) publish(r);
+}, 6 * 3600e3);
+const bye = () => publish(null).finally(() => process.exit(0));
+process.on('SIGINT', bye); process.on('SIGTERM', bye);
