@@ -130,6 +130,11 @@ const KINDS = {
   brand: ['brand', 'company', 'manufacturer', 'automaker', 'corporation', 'chain', 'business'],
   vegetable: ['vegetable', 'cultivar', 'cabbage', 'root', 'leaf', 'legume', 'crop'],
 };
+// Prompts that name a use, not a kind of thing: a pizza topping is whatever people put on pizza.
+// The reference entry says what the answer is ("chicken: a domesticated bird"), so for these any real food counts.
+const ROLES = new Set(['topping', 'flavor', 'flavour', 'filling', 'ingredient']);
+const EDIBLE = /\b(meat|eaten|edible|fruits?|vegetables?|cheeses?|sauce|spices?|herbs?|flavou?r\w*|sausage|salami|pork|beef|poultry|seafood|fish|nuts?|beans?|cured|cuisine|dish|culinary|dessert|confection\w*|sweet|candy|chocolate|cookie|dough|syrup)\b/i;
+const foodRole = (q, r) => ROLES.has(headNoun(q)) && EDIBLE.test(`${r.desc || ''} ${r.note || ''}`);
 // Without the AI: the entry must name the prompt's main noun, not just any word of it.
 function headHit(q, text) {
   const h = headNoun(q);

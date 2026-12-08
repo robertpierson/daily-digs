@@ -47,13 +47,14 @@ const FIT = {
 You get a reference note (Wikipedia or a dictionary) about the answer. Trust it over your own memory. Words can have several meanings: the answer fits if any real meaning of it fits the prompt.
 Wrong category is "no" (a carrot is not a fruit, a bat is not a bird, a shark is not a mammal, Toronto is not a US state).
 A plain dictionary word is not the name of a game, app or brand. Obscure answers that truly fit are "yes".
+Some prompts name a use, not a kind of thing (a pizza topping, an ice cream flavor, a sandwich filling). The note only says what the answer is, so judge the use: it fits if people really use it that way (ham is a pizza topping even though the note calls it pork; mango is an ice cream flavor). Things that are not food, and parts of the dish itself, are "no" (an oven, a country or the crust is not a pizza topping; a spoon is not an ice cream flavor).
 Reply with JSON only: {"fits": "yes"} or {"fits": "no"}`,
   schema: { type: 'object', properties: { fits: { type: 'string', enum: ['yes', 'no'] } }, required: ['fits'] },
   maxTokens: 14,
 };
 
 // bump JUDGE_KEY whenever judging changes, so old verdicts (e.g. made-up words let through) are dropped
-const JUDGE_KEY = 'daily-digs:judge3';
+const JUDGE_KEY = 'daily-digs:judge4';
 try { Object.keys(localStorage).filter(k => k.startsWith('daily-digs:judge') && k !== JUDGE_KEY && k !== 'daily-digs:judge-ready').forEach(k => localStorage.removeItem(k)); } catch {}
 const judgeCache = (() => { try { return JSON.parse(localStorage.getItem(JUDGE_KEY)) || {}; } catch { return {}; } })();
 const saveJudgeCache = () => { try { localStorage.setItem(JUDGE_KEY, JSON.stringify(judgeCache)); } catch {} };
@@ -175,7 +176,7 @@ function parseJSON(raw) {
 // or mention the prompt's topic there while the full entry names it ("Pepperoni ... pizza ... topping").
 function looseFit(q, r) {
   const short = `${r.desc || ''} ${(r.note || '').split(/\. /)[0]}`;
-  return headHit(q, short) || (mentions(q, short) && headHit(q, r.note));
+  return headHit(q, short) || (mentions(q, short) && headHit(q, r.note)) || foodRole(q, r);
 }
 
 // -> { valid, answer, what, rarity, why }
@@ -208,7 +209,8 @@ async function judge(q, typed) {
   const fit = async r => !b ? looseFit(q, r)
     : (await b.ask(FIT, `Prompt: "${q}"\nAnswer: ${answer}${said ? ` (${said})` : ''}`
       + `\nNote: ${r.note || 'none (lookup failed)'}\nIs ${answer} really ${ask}?`)).fits === 'yes'
-      || (topicHit(q, said) && mentions(q, r.note)); // backstop a flaky "no" only when the reference agrees
+      || (topicHit(q, said) && mentions(q, r.note)) // backstop a flaky "no" only when the reference agrees
+      || foodRole(q, r); // "chicken" for a pizza topping: the entry is about the bird, but it's a food
   // word-play prompts are settled by the spelling rule plus the dictionary
   let valid = word || await fit(ref);
   if (!valid && ref.found) {
