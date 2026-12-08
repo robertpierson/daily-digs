@@ -101,6 +101,6 @@ who signs in brings their skins along. Sign in with a username, an email, or Goo
   Username accounts sign in as `name@players.daily-digs.vercel.app`, an address that never gets mail.
 
 Username and email sign-in are live on the free Supabase project `daily-digs`. `/nb` reaches it through the `/sb/:path*`
-rewrite in `vercel.json`, so filters only see this site. Google sign-in is still off. To turn it on: make an OAuth client in Google Cloud, turn on the Google provider in
+rewrite in `vercel.json`, so filters only see this site. Google sign-in is on too. How it was set up: make an OAuth client in Google Cloud, turn on the Google provider in
 Supabase Auth with it, set the Site URL to https://daily-digs.vercel.app, then set `google: true`.
 
