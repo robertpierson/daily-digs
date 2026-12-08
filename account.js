@@ -1,7 +1,8 @@
 // Accounts. Guests play with their save on this device only; an account keeps coins and skins
 // on every device. Sign in with a username, an email, or Google. Backend: Supabase (auth plus one
 // profiles row per player, see supabase/). Everything here stays off until BACKEND is filled in.
-const BACKEND = null; // { url: 'https://<ref>.supabase.co', key: '<publishable key>', google: false }
+const BACKEND = { url: 'https://muxtzcunesktyaanhvcg.supabase.co', key: 'sb_publishable_NvM_xPnRLMXOeF-Xcilznw_mWHqWDZD', google: false };
+const API = () => (window.NB ? location.origin + '/sb' : BACKEND.url); // /nb goes through our own site so filters only see daily-digs
 const USER_DOMAIN = 'players.daily-digs.vercel.app'; // username accounts sign in as name@this; it never gets mail
 const MERGE_KEY = 'daily-digs:merge'; // set while a guest signs in, so their skins come along
 
@@ -64,7 +65,7 @@ addEventListener('visibilitychange', () => { if (document.hidden && acct.timer) 
 async function startAccounts() {
   if (!BACKEND || ADMIN || !window.supabase) return renderAccount(); // the admin sandbox never touches accounts
   // /nb reaches the backend through this site (see vercel.json) so school filters only see daily-digs
-  acct.sb = supabase.createClient(window.NB ? location.origin + '/sb' : BACKEND.url, BACKEND.key);
+  acct.sb = supabase.createClient(API(), BACKEND.key);
   acct.sb.auth.onAuthStateChange((ev, session) => {
     const was = acct.user?.id; acct.user = session?.user || null;
     renderAccount();
@@ -87,7 +88,7 @@ $('#acct-form').addEventListener('submit', async e => {
   $('#acct-go').disabled = true; acctMsg(up ? 'Making your account...' : 'Signing in...');
   try {
     if (up) {
-      const r = await fetch(BACKEND.url + '/functions/v1/signup', {
+      const r = await fetch(API() + '/functions/v1/signup', {
         method: 'POST', body: JSON.stringify({ id, password }),
         headers: { 'Content-Type': 'application/json', apikey: BACKEND.key, Authorization: `Bearer ${BACKEND.key}` },
       });

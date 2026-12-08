@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/sb/:path*", "destination": "https://muxtzcunesktyaanhvcg.supabase.co/:path*" },
     { "source": "/nb", "destination": "/index.html" },
     { "source": "/nb/", "destination": "/index.html" },
     { "source": "/nb/:path+", "destination": "/:path+" }
