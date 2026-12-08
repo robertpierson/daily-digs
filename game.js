@@ -713,7 +713,7 @@ const okSkin = k => (COSTUME_ART[k] ? k : 'groundhog');
 let peerLib;
 const loadPeer = () => (peerLib ||= new Promise((ok, no) => {
   const sc = document.createElement('script');
-  sc.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+  sc.src = window.NB ? '/vendor/peerjs-1.5.4.min.js' : 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
   sc.onload = () => ok(window.Peer); sc.onerror = () => { peerLib = null; no(new Error('Could not reach the party server')); };
   document.head.appendChild(sc);
 }));

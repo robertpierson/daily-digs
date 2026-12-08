@@ -9,9 +9,13 @@
   <meta property="og:description" content="Rare answers dig deeper. A new dig every day.">
   <meta name="theme-color" content="#24150c">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link id="fonts" rel="stylesheet">
+  <script>
+    // /nb is the same game with everything served from daily-digs itself (no outside code or font hosts)
+    window.NB = /^\/nb(\/|$)/.test(location.pathname);
+    document.getElementById('fonts').href = NB ? '/vendor/fonts/fonts.css'
+      : 'https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Pixelify+Sans:wght@400;500;600;700&display=swap';
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>

@@ -4,12 +4,21 @@
 //   2. Chrome's built-in AI (Gemini Nano) only when there's no WebGPU.
 // Per answer: 1) look it up on Wikipedia / Wiktionary (no entry = made up, rejected; typos fixed by
 // Wikipedia's "did you mean"); 2) one short AI call reads the entry: does it fit, how rare is it.
-const WEBLLM_URL = 'https://esm.run/@mlc-ai/web-llm@0.2.89';
+const NB = !!window.NB; // /nb: the AI engine comes from this site, the model from our own GitHub Pages copy
+const WEBLLM_URL = NB ? '/vendor/web-llm-0.2.89.js' : 'https://esm.run/@mlc-ai/web-llm@0.2.89';
+const NB_MODEL_HOST = 'https://robertpierson.github.io/daily-digs-judge/';
+// GitHub won't hold files over 100 MB, so the biggest shard is stored as .part1 + .part2 and joined here
+if (NB) self.ddFetch = async req => {
+  if (!req.url.startsWith(NB_MODEL_HOST) || !req.url.endsWith('params_shard_0.bin')) return fetch(req);
+  const parts = await Promise.all(['.part1', '.part2'].map(p => fetch(req.url + p, { signal: req.signal })));
+  const bad = parts.find(r => !r.ok); if (bad) return bad;
+  return new Response(new Blob(await Promise.all(parts.map(r => r.blob()))), { headers: { 'Content-Type': 'application/octet-stream' } });
+};
 // Phones and low-memory devices get the small model (~0.5 GB), computers the 2B one (~1.2 GB).
 // ?model=<WebLLM model id> picks another (e.g. a bigger one on a strong PC).
 const SMALL_DEVICE = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) < 8;
 const WEBLLM_MODEL = new URLSearchParams(location.search).get('model')
-  || (SMALL_DEVICE ? 'Qwen3.5-0.8B-q4f16_1-MLC' : 'Qwen3.5-2B-q4f16_1-MLC');
+  || (SMALL_DEVICE || NB ? 'Qwen3.5-0.8B-q4f16_1-MLC' : 'Qwen3.5-2B-q4f16_1-MLC'); // /nb only hosts the small one
 
 const RARITIES = ['very common', 'common', 'uncommon', 'rare', 'very rare', 'ultra rare'];
 
@@ -75,7 +84,8 @@ function loadJudge(onProgress = () => {}) {
     }
     navigator.storage?.persist?.().catch(() => {}); // ask the browser not to evict the download
     const webllm = await import(WEBLLM_URL);
-    const engine = await webllm.CreateMLCEngine(WEBLLM_MODEL, {
+    const make = appConfig => webllm.CreateMLCEngine(WEBLLM_MODEL, {
+      appConfig,
       initProgressCallback: p => {
         const mb = +(/(\d+)MB fetched/.exec(p.text) || [])[1];
         onProgress(p.progress, mb && p.progress > 0.01
@@ -83,6 +93,10 @@ function loadJudge(onProgress = () => {}) {
           : /^Loading model/.test(p.text) ? 'Loading the AI judge' : 'Getting the AI judge ready');
       },
     });
+    const base = webllm.prebuiltAppConfig.model_list.find(r => r.model_id === WEBLLM_MODEL);
+    const ours = NB && base && { ...webllm.prebuiltAppConfig, model_list: [{ ...base,
+      model: NB_MODEL_HOST + 'qwen-0.8b', model_lib: location.origin + '/vendor/' + base.model_lib.split('/').pop() }] };
+    const engine = ours ? await make(ours).catch(() => make(undefined)) : await make(undefined); // our copy first, then Hugging Face
     const b = {
       name: WEBLLM_MODEL,
       ask: async (task, text) => parseJSON((await engine.chat.completions.create({
