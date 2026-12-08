@@ -15,7 +15,7 @@ const URL_SHARE = location.origin + location.pathname;
 const ADMIN = new URLSearchParams(location.search).has('admin');
 const SKEY = ADMIN ? 'daily-digs:admin' : 'daily-digs:v1';
 const store = (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || { days: {} }; } catch { return { days: {} }; } })();
-const save = () => { try { localStorage.setItem(SKEY, JSON.stringify(store)); } catch {} };
+const save = () => { try { localStorage.setItem(SKEY, JSON.stringify(store)); } catch {} window.onSave?.(); }; // account.js syncs it
 if (!DIFFS[store.diff]) store.diff = 'normal';
 
 function stats() {
@@ -44,12 +44,12 @@ world.onFrame = m => {
   $('#layer').textContent = m > 0 ? layerAt(m).name : 'The Surface';
 };
 
-const SECTIONS = ['home', 'packs', 'party', 'locker', 'shop', 'pass', 'play', 'end'];
+const SECTIONS = ['home', 'packs', 'party', 'locker', 'shop', 'pass', 'account', 'play', 'end'];
 function show(id) {
   SECTIONS.forEach(s => { $('#' + s).hidden = s !== id; });
   $('#tabs').hidden = id === 'play';
   // phones: menu pages sit up top with the groundhog below; play keeps the card at the bottom
-  world.view = document.body.dataset.view = id === 'play' ? 'play' : ['packs', 'party', 'locker', 'shop', 'pass'].includes(id) ? 'top' : 'lobby';
+  world.view = document.body.dataset.view = id === 'play' ? 'play' : ['packs', 'party', 'locker', 'shop', 'pass', 'account'].includes(id) ? 'top' : 'lobby';
   const tab = id === 'end' ? 'home' : id;
   toSurface(); layoutLane(); renderMap();
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -427,6 +427,7 @@ function renderLocker() {
   const ids = Object.keys(COSTUMES).sort((a, b) => (a === 'groundhog' ? -1 : b === 'groundhog' ? 1 : RANK.indexOf(COSTUMES[a].rarity) - RANK.indexOf(COSTUMES[b].rarity)));
   const owns = id => id === 'groundhog' || store.locker[id];
   $('#locker-count').textContent = `${ids.filter(owns).length} / ${ids.length} found`;
+  window.renderAcctNote?.();
   const n = spareCount(), v = spareValue();
   $('#sell-spares').hidden = !n;
   $('#sell-spares').textContent = `Sell ${n} spare${n > 1 ? 's' : ''} for ${v} coins`;

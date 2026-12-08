@@ -90,3 +90,18 @@ whose filters block code and AI hosts. It loads nothing from unpkg, esm.run, Goo
 `vendor/web-llm-0.2.89.js` is the npm build of @mlc-ai/web-llm 0.2.89 with one change: model files are fetched
 through `self.ddFetch` so the split file can be joined.
 
+## Accounts (built, switched off)
+
+Guests play with their save on this device only. An account keeps coins and skins on every device, and a guest
+who signs in brings their skins along. Sign in with a username, an email, or Google. The admin sandbox never syncs.
+
+- `account.js`: the sign-in screen and save sync. Off while `BACKEND` is `null`.
+- `supabase/migrations/`: a `profiles` table (one save per player, row-level security: you can only read and write your own save).
+- `supabase/functions/signup`: makes username or email accounts already confirmed, so sign up never needs to send email.
+  Username accounts sign in as `name@players.daily-digs.vercel.app`, an address that never gets mail.
+
+To switch it on: create a free Supabase project, run the migration, deploy `signup` (with JWT checks off, it validates its own input),
+fill in `BACKEND` with the project URL and publishable key, and add a `/sb/:path*` rewrite to the project URL in `vercel.json`
+so `/nb` reaches it through this site. For Google: make an OAuth client in Google Cloud, turn on the Google provider in
+Supabase Auth with it, set the Site URL to https://daily-digs.vercel.app, then set `google: true`.
+

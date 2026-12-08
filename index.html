@@ -23,7 +23,10 @@
   <div id="name-tags" aria-hidden="true"></div>
 
   <header class="hud">
-    <button class="brand" id="home-btn" type="button">Daily Digs <span id="daynum"></span></button>
+    <div class="hud-left">
+      <button class="brand" id="home-btn" type="button">Daily Digs <span id="daynum"></span></button>
+      <button class="brand acct-btn" id="acct-btn" type="button" hidden>Sign in</button>
+    </div>
     <div class="depth"><b id="depth">0</b> m<small id="layer">The Surface</small></div>
   </header>
 
@@ -68,7 +71,27 @@
       <div class="row"><h2>Locker</h2><p class="coins" id="locker-count"></p></div>
       <button class="btn ghost" id="sell-spares" type="button" hidden>Sell spares</button>
       <p class="hints">Tap a costume to wear it. Give a great answer in costume and watch closely...</p>
+      <p class="hints" id="acct-note" hidden></p>
       <div class="locker" id="locker-grid"></div>
+    </section>
+
+    <section id="account" class="card" hidden>
+      <h2>Account</h2>
+      <div id="acct-out">
+        <p class="hints">Playing as a guest saves your coins and skins on this device only. Make an account to keep them on any device.</p>
+        <div class="seg" id="acct-mode"><button type="button" data-m="in" class="on">Sign in</button><button type="button" data-m="up">Make account</button></div>
+        <form id="acct-form" data-mode="in">
+          <label class="field">Username or email <input id="acct-id" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="80" required></label>
+          <label class="field">Password <input id="acct-pw" type="password" autocomplete="current-password" minlength="6" maxlength="72" required></label>
+          <button class="btn primary" type="submit" id="acct-go">Sign in</button>
+        </form>
+        <button class="btn ghost" id="acct-google" type="button" hidden>Continue with Google</button>
+      </div>
+      <div id="acct-in" hidden>
+        <p>Signed in as <b id="acct-name"></b>. Your coins and skins save to your account.</p>
+        <button class="btn ghost" id="acct-signout" type="button">Sign out</button>
+      </div>
+      <p class="hints" id="acct-msg" role="status" aria-live="polite"></p>
     </section>
 
     <section id="packs" class="card" hidden>
@@ -169,5 +192,7 @@
   <script src="costumes.js"></script>
   <script src="scene.js"></script>
   <script src="game.js"></script>
+  <script src="vendor/supabase-2.120.0.js" defer></script>
+  <script src="account.js" defer></script>
 </body>
 </html>
