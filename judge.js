@@ -83,7 +83,7 @@ const TOP_KEY = 'daily-digs:top2';
 // Endless burrow: the home PC invents fresh prompts, so nobody gets the same run as their friends
 const INVENT = {
   system: `You write prompts for a word game where players try to name an answer few other people would think of.
-Write ONE new prompt. Rules: it starts with "Name a", "Name an" or "Name something"; at most 7 words; a clear category with at least 40 real answers that kids and adults know; family friendly; no spelling or letter rules; nothing that needs an opinion.
+Write ONE new prompt. Rules: it starts with "Name a", "Name an" or "Name something"; at most 7 words; a clear category with at least 40 real answers that an ordinary 12-year-old could name several of; no breeds, species, varieties or expert-only lists; family friendly; no spelling or letter rules; nothing that needs an opinion.
 Reply with JSON only: {"prompt": "..."}`,
   schema: { type: 'object', properties: { prompt: { type: 'string', maxLength: 60 } }, required: ['prompt'] },
   maxTokens: 30, temp: 1,
@@ -97,7 +97,7 @@ async function inventPrompt(avoid) {
   const theme = THEMES[(Math.random() * THEMES.length) | 0], r = await judgeBackend.ask(INVENT,
     `Theme: ${theme}. Seed: ${(Math.random() * 1e6) | 0}. Don't repeat any of these: ${avoid.slice(-15).join('; ')}`).catch(() => ({}));
   const p = String(r.prompt || '').replace(/[."!?]+$/, '').replace(/\s+/g, ' ').trim();
-  return /^Name (a|an|something)\b/i.test(p) && p.length <= 60 && !/\b(word|letter|rhymes?)\b/i.test(p) && !isAdult(p, '') && !avoid.includes(p) ? p : null;
+  return /^Name (a|an|something)\b/i.test(p) && p.length <= 60 && !/\b(word|letter|rhymes?|breeds?|species|variet(y|ies)|genus)\b/i.test(p) && !isAdult(p, '') && !avoid.includes(p) ? p : null;
 }
 const topCache = (() => { try { return JSON.parse(localStorage.getItem(TOP_KEY)) || {}; } catch { return {}; } })();
 const topWait = {};
