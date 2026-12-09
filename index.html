@@ -106,13 +106,15 @@
     <section id="party" class="card" hidden>
       <div class="row"><h2>Party</h2><p class="coins" id="party-code"></p></div>
       <div id="party-out">
-        <p class="hints">Dig the same prompts as your friends at the same time. Deepest groundhog wins.</p>
+        <p class="hints">Dig the same prompts as your friends at the same time. Deepest groundhog wins, or play a burrow race: five quick mini digs on a board with tunnels, cave-ins and worms.</p>
         <label class="field">Your name <input id="party-name" maxlength="14" placeholder="Groundhog"></label>
         <button class="btn primary" id="party-create" type="button">Make a party</button>
         <form id="party-join" class="join"><input id="party-code-in" maxlength="4" placeholder="CODE" autocapitalize="characters" aria-label="Party code"><button class="btn ghost" type="submit">Join</button></form>
       </div>
       <div id="party-in" hidden>
         <ul class="members" id="party-members"></ul>
+        <label class="field">Game <select id="party-style"><option value="dig">Party dig: one round, deepest wins</option><option value="race">Burrow race: 5 mini digs on a board</option></select></label>
+        <div id="race" hidden></div>
         <div class="duo"><label class="field">Prompts <select id="party-pick"></select></label><label class="field">Speed <select id="party-speed"></select></label></div>
         <button class="btn primary" id="party-start" type="button">Start the party dig</button>
         <p class="hints" id="party-wait">Waiting for the leader to start...</p>
@@ -164,6 +166,7 @@
       <div class="grid" id="grid" aria-hidden="true"></div>
       <ul class="recap" id="recap"></ul>
       <ol class="board big" id="party-results" hidden></ol>
+      <div id="race-end" hidden></div>
       <p id="earned" class="finds"></p>
       <button class="btn primary" id="share" type="button">Share result</button>
       <button class="btn ghost" id="burrow-up" type="button">Burrow back to the top</button>

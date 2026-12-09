@@ -40,6 +40,7 @@ async function judge(b) {
 http.createServer((req, res) => {
   const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
   if (req.url !== '/judge') return send(404, { error: 'not found' });
+  if (req.method === 'HEAD') return send(200, {}); // the tunnel health check: no model warm-up
   if (req.method === 'GET') { // someone opened the game: start loading the model now so their first answer is quick
     fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: MODEL, keep_alive: '30m' }) }).catch(() => {});
     return send(200, { ok: true, model: MODEL });
@@ -61,17 +62,27 @@ const publish = url => fetch(SB + '/rest/v1/rpc/set_ai_host', {
 }).then(r => r.json()).then(ok => log('published', url, ok)).catch(e => log('publish failed', e.message));
 
 // quick tunnel: free, no account, new URL each start. Restart it if it dies.
+let cur = null; // { cf, url }
 function tunnel() {
   const cf = spawn(CLOUDFLARED, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${PORT}`], { windowsHide: true });
+  cur = { cf, url: null };
   let found = false;
   const read = d => {
     const m = String(d).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
-    if (m && !found) { found = true; publish(m[0]); }
+    if (m && !found) { found = true; cur.url = m[0]; publish(m[0]); }
   };
   cf.stdout.on('data', read); cf.stderr.on('data', read);
   cf.on('exit', code => { log('tunnel exited', code); publish(null); setTimeout(tunnel, 5000); });
 }
 tunnel();
+// after sleep or a wifi drop the tunnel can look alive but be dead: check it from outside, restart it after 3 misses
+let misses = 0;
+setInterval(async () => {
+  if (!cur?.url) return;
+  const ok = await fetch(cur.url + '/judge', { method: 'HEAD', signal: AbortSignal.timeout(15000) }).then(r => r.ok).catch(() => false);
+  misses = ok ? 0 : misses + 1;
+  if (misses >= 3) { misses = 0; log('tunnel not answering, restarting'); cur.cf.kill(); }
+}, 60e3);
 // keep the URL fresh (get_ai_host ignores URLs older than a day)
 setInterval(async () => {
   const r = await fetch(SB + '/rest/v1/rpc/get_ai_host', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.json()).catch(() => null);

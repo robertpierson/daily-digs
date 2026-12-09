@@ -14,6 +14,7 @@ A free, open-source, ad-free daily word game. Your groundhog saw its shadow, so 
 - The rank colors fill a five-step ladder after every answer. Rare answers glow, burst and shake the screen.
 - **Presets**: 7 prompts from one topic (Food & Drink, Animals, Geography, Sports & Games, Music & Movies, Science & Space, Around the House, History & Myth; 30 prompts each). A preset never repeats a prompt until you've seen all 30.
 - **Party**: make a party, share the 4-letter code, and up to 8 friends dig the same 7 prompts at the same time with a live scoreboard. Your squad waits beside you on the snow in their costumes. The party leader (crown) picks the topic and speed, starts the dig, can lock the party, kick players and pass the crown.
+- **Burrow race** (a party game): five rounds of quick mini digs (Speed dig, Deep dig, One shot, Blitz, Gold rush). Your place each round moves you down a 31-tile tunnel board: 1st moves 6, 2nd 4, 3rd 3, everyone else 2. Green tunnels push you 3 ahead, red cave-ins knock you 3 back, purple worms swap you with whoever's in front. First to the end, or furthest after round 5, wins.
 - **Coins, boxes and a locker**: every answer earns coins (rarer answers earn more), plus a depth bonus of 1 coin per 150 m, so deeper digs always pay more. Endless, presets and parties pay half of the daily rate. Spend them in the Shop:
   - **Backyard Box**: mouse, house cat, bunny, raccoon, beaver, and the mythic moon bunny
   - **Snowy Box**: penguin, husky, polar bear, arctic fox, snowy husky, snow leopard, and the mythic yeti

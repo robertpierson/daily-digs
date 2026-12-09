@@ -108,7 +108,7 @@ const curQ = () => qs[idx % qs.length];
 function nextPrompt() {
   const q = curQ();
   $('#qnum').textContent = mode === 'endless' ? `Endless · Prompt ${idx + 1} · Shovels left: ${shovels}${judgeBackend ? '' : ' · AI judge loading'}`
-    : `${mode === 'pack' ? PACKS[pack].name + ' · ' : mode === 'party' ? 'Party · ' : ''}Prompt ${idx + 1} of ${qs.length}`;
+    : `${mode === 'pack' ? PACKS[pack].name + ' · ' : mode === 'party' ? (party.game || 'Party') + ' · ' : ''}Prompt ${idx + 1} of ${qs.length}`;
   $('#question').textContent = q;
   $('#answer-form').hidden = false; $('#reveal').hidden = true;
   input.value = ''; input.disabled = false; feedback('');
@@ -238,7 +238,7 @@ function showEnd(total, res, kind) {
   $('#burrow-up').hidden = !world.started || world.shown < 1; // only when you're down a hole
   $('#earned').textContent = '';
   $('#end-title').textContent = daily ? `Daily Digs #${DAY}` : kind === 'pack' ? `${PACKS[pack].name} preset`
-    : kind === 'party' ? `Party dig · code ${party.code}` : `Endless burrow · ${res.length} answers · best ever ${(store.endlessBest || 0).toLocaleString()} m`;
+    : kind === 'party' ? `${party.game || 'Party dig'} · code ${party.code}` : `Endless burrow · ${res.length} answers · best ever ${(store.endlessBest || 0).toLocaleString()} m`;
   $('#party-results').hidden = kind !== 'party'; renderBoard();
   $('#again').textContent = kind === 'pack' ? `Another ${PACKS[pack].name} round` : kind === 'party' ? 'Back to the party' : 'Endless burrow';
   $('#again').onclick = () => (kind === 'pack' ? startPack(pack) : kind === 'party' ? openTab('party') : startDig('endless'));
@@ -731,7 +731,7 @@ $('#pass-list').addEventListener('click', e => {
 // Peer to peer (WebRTC). PeerJS's free public server only introduces the players; the host relays scores.
 // The host (who made the party) relays everything. The leader (crown) runs the party: topic, speed, start,
 // lock, kick, pass the crown. The leader starts as the host and goes back to the host if the leader leaves.
-const PARTY0 = () => ({ peer: null, host: false, code: '', conns: [], hostConn: null, members: [], me: null, leader: null, pick: 'mix', diff: 'normal', locked: false });
+const PARTY0 = () => ({ peer: null, host: false, code: '', conns: [], hostConn: null, members: [], me: null, leader: null, pick: 'mix', diff: 'normal', locked: false, style: 'dig', round: 0, pos: {}, log: [], scored: true, over: false, game: '' });
 const party = PARTY0();
 store.name ||= 'Groundhog';
 $('#party-name').value = store.name;
@@ -827,7 +827,9 @@ function partyMe(info) {
 }
 function broadcast() {
   if (!party.members.some(m => m.id === party.leader)) party.leader = party.me; // the leader left: crown back to the host
-  const msg = { t: 'party', code: party.code, members: party.members, leader: party.leader, pick: party.pick, diff: party.diff, locked: party.locked };
+  if (party.style === 'race' && !party.scored && party.members.every(m => m.done)) scoreRound(); // everyone's done digging
+  const msg = { t: 'party', code: party.code, members: party.members, leader: party.leader, pick: party.pick, diff: party.diff, locked: party.locked,
+    style: party.style, round: party.round, pos: party.pos, log: party.log, scored: party.scored, over: party.over, game: party.game };
   party.conns.forEach(c => c.open && c.send(msg));
   renderParty();
 }
@@ -835,7 +837,10 @@ const okPick = k => (k === 'mix' || PACKS[k] ? k : 'mix');
 const okDiff = k => (DIFFS[k] ? k : 'normal');
 // leader commands; the host runs them (from itself, or from a guest only if that guest holds the crown)
 function runCmd(d) {
-  if (d.c === 'set') { if (d.pick != null) party.pick = okPick(d.pick); if (d.diff != null) party.diff = okDiff(d.diff); }
+  if (d.c === 'set') {
+    if (d.pick != null) party.pick = okPick(d.pick); if (d.diff != null) party.diff = okDiff(d.diff);
+    if (d.style != null && okStyle(d.style) !== party.style) Object.assign(party, { style: okStyle(d.style), round: 0, pos: {}, log: [], scored: true, over: false });
+  }
   if (d.c === 'lock') party.locked = !!d.on;
   if (d.c === 'lead' && party.members.some(m => m.id === d.id)) { party.leader = String(d.id); toast(`${party.members.find(m => m.id === d.id).name} is the party leader now.`); }
   if (d.c === 'kick' && d.id !== party.me) {
@@ -853,7 +858,7 @@ function leaderDo(d) {
 // the host trusts nobody: every field from a guest is checked
 function hostGot(conn, d) {
   if (!d || typeof d !== 'object') return;
-  if (d.t === 'cmd') { if (conn.peer === party.leader && ['set', 'lock', 'lead', 'kick', 'start'].includes(d.c)) runCmd({ c: d.c, pick: d.pick, diff: d.diff, on: d.on, id: String(d.id || '') }); return; }
+  if (d.t === 'cmd') { if (conn.peer === party.leader && ['set', 'lock', 'lead', 'kick', 'start'].includes(d.c)) runCmd({ c: d.c, pick: d.pick, diff: d.diff, style: d.style, on: d.on, id: String(d.id || '') }); return; }
   if (d.t !== 'me') return;
   let m = party.members.find(x => x.id === conn.peer);
   if (!m) {
@@ -869,7 +874,10 @@ function guestGot(d) {
   if (d.t === 'party' && Array.isArray(d.members)) {
     party.code = String(d.code).slice(0, 4);
     party.members = d.members.slice(0, 8).map(m => ({ id: String(m.id), name: cleanName(m.name), skin: okSkin(m.skin), total: +m.total || 0, n: +m.n || 0, done: !!m.done }));
-    Object.assign(party, { leader: String(d.leader), pick: okPick(d.pick), diff: okDiff(d.diff), locked: !!d.locked });
+    Object.assign(party, { leader: String(d.leader), pick: okPick(d.pick), diff: okDiff(d.diff), locked: !!d.locked, style: okStyle(d.style),
+      round: Math.max(0, Math.min(RACE_ROUNDS, +d.round || 0)), scored: !!d.scored, over: !!d.over, game: String(d.game || '').slice(0, 40),
+      log: Array.isArray(d.log) ? d.log.slice(-8).map(l => String(l).slice(0, 80)) : [],
+      pos: Object.fromEntries(party.members.map(m => [m.id, Math.max(0, Math.min(RACE.length - 1, +d.pos?.[m.id] || 0))])) });
     renderParty();
   }
   if (d.t === 'kicked' || d.t === 'locked') {
@@ -879,6 +887,7 @@ function guestGot(d) {
   if (d.t === 'start' && Array.isArray(d.prompts) && d.prompts.length) {
     if (!$('#play').hidden) return toast('Your party started a dig. Finish this one, then catch the next!');
     $('#opening').hidden = true;
+    party.game = String(d.game || '').slice(0, 40);
     startDig('party', d.prompts.slice(0, PER_DAY).map(q => String(q).slice(0, 80)), Math.max(8, Math.min(60, +d.time || 30)));
   }
 }
@@ -957,15 +966,73 @@ function leaveParty() {
 }
 function startParty() {
   if (!party.host) return;
-  const pick = party.pick, time = DIFFS[party.diff].time;
-  const list = pick === 'mix' ? shuffled(PROMPTS.length, seed()).slice(0, PER_DAY).map(i => PROMPTS[i])
-    : shuffled(PACKS[pick].prompts.length, seed()).slice(0, PER_DAY).map(i => PACKS[pick].prompts[i]);
+  const pick = party.pick, race = party.style === 'race';
+  let n = PER_DAY, time = DIFFS[party.diff].time;
+  party.game = '';
+  if (race) {
+    if (!party.scored) scoreRound(); // the leader moved on: whoever's still digging keeps what they have
+    if (party.over || !party.round) Object.assign(party, { round: 0, pos: {}, log: [], over: false });
+    const left = MINIS.filter(m => m !== party.mini), g = left[(Math.random() * left.length) | 0]; // never the same mini twice in a row
+    party.round++; party.mini = g; party.scored = false;
+    party.game = `Round ${party.round}/${RACE_ROUNDS}: ${g.name}`;
+    n = g.n; time = Math.max(8, Math.round(time * g.t));
+  }
+  const list = pick === 'mix' ? shuffled(PROMPTS.length, seed()).slice(0, n).map(i => PROMPTS[i])
+    : shuffled(PACKS[pick].prompts.length, seed()).slice(0, n).map(i => PACKS[pick].prompts[i]);
   party.members.forEach(m => Object.assign(m, { total: 0, n: 0, done: false }));
   broadcast();
-  party.conns.forEach(c => c.open && c.send({ t: 'start', prompts: list, time }));
+  party.conns.forEach(c => c.open && c.send({ t: 'start', prompts: list, time, game: party.game }));
   startDig('party', list, time);
 }
 const sorted = () => [...party.members].sort((a, b) => b.total - a.total);
+
+// ---------- burrow race: a board game. Each round is a quick mini dig; how you place moves you down the tunnel ----------
+// Tiles: T tunnel (+3), C cave-in (-3), W worm swap (trade places with whoever's in front). First to the end, or furthest
+// after the last round, wins. The host scores every round and sends the board to everyone.
+const RACE = 'S..T.C..W..T.C...W.T..C..T.W.CF', RACE_ROUNDS = 5;
+const RACE_TILES = { T: 'Tunnel +3', C: 'Cave-in -3', W: 'Worm: swap with the leader', F: 'Finish' };
+const MINIS = [
+  { name: 'Speed dig', n: 3, t: 0.6, x: 1 }, { name: 'Deep dig', n: 5, t: 1, x: 1 }, { name: 'One shot (double moves)', n: 1, t: 1, x: 2 },
+  { name: 'Blitz', n: 4, t: 0.45, x: 1 }, { name: 'Gold rush (double moves)', n: 3, t: 1, x: 2 },
+];
+const okStyle = k => (k === 'race' ? 'race' : 'dig');
+const STEPS = [6, 4, 3]; // 1st, 2nd, 3rd; everyone else who dug anything moves 2
+function scoreRound() {
+  party.scored = true;
+  const end = RACE.length - 1, x = party.mini?.x || 1, log = [], ms = party.members, at = id => party.pos[id] || 0;
+  const ranked = [...ms].sort((a, b) => b.total - a.total);
+  ranked.forEach(m => {
+    const place = ranked.findIndex(o => o.total === m.total); // ties move the same
+    const steps = m.total > 0 ? (STEPS[place] ?? 2) * x : 0;
+    party.pos[m.id] = Math.min(end, at(m.id) + steps);
+    log.push(`${m.name} moved ${steps}.`);
+  });
+  ranked.forEach(m => {
+    const tile = RACE[at(m.id)];
+    if (tile === 'T') { party.pos[m.id] = Math.min(end, at(m.id) + 3); log.push(`${m.name} found a tunnel: +3!`); }
+    if (tile === 'C') { party.pos[m.id] = Math.max(0, at(m.id) - 3); log.push(`${m.name} hit a cave-in: -3.`); }
+    if (tile === 'W') {
+      const lead = ms.filter(o => o !== m).sort((a, b) => at(b.id) - at(a.id))[0];
+      if (lead && at(lead.id) > at(m.id)) { const p = at(m.id); party.pos[m.id] = at(lead.id); party.pos[lead.id] = p; log.push(`${m.name} rode a worm and swapped with ${lead.name}!`); }
+    }
+  });
+  const best = [...ms].sort((a, b) => at(b.id) - at(a.id) || b.total - a.total)[0];
+  if (best && (at(best.id) >= end || party.round >= RACE_ROUNDS)) { party.over = true; log.push(`${best.name} wins the burrow race!`); }
+  party.log = log.slice(-8);
+}
+function renderRace() {
+  const on = party.style === 'race' && !!party.peer && party.round > 0;
+  ['#race', '#race-end'].forEach(s => {
+    const el = $(s); el.hidden = !on || (s === '#race-end' && $('#end').hidden);
+    if (el.hidden) return;
+    const here = i => party.members.filter(m => (party.pos[m.id] || 0) === i);
+    const head = party.over ? 'Final board' : `Round ${party.round} of ${RACE_ROUNDS}${party.scored ? '' : ' (waiting for everyone to finish)'}`;
+    el.innerHTML = `<p class="hints">${head}</p><div class="race">${[...RACE].map((t, i) => `<span class="tile t-${t}" title="${RACE_TILES[t] || ''}">${here(i).map(m =>
+      `<i style="background:${m.id === party.me ? 'var(--gold)' : mateColor(m.id)}" title="${esc(m.name)}">${esc(m.name[0])}</i>`).join('')}</span>`).join('')}</div>`
+      + `<p class="hints">Green tunnel +3 · red cave-in -3 · purple worm swaps you with the leader</p>`
+      + (party.scored ? `<ul class="race-log">${party.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '');
+  });
+}
 // ---------- layout: on wide screens the groundhog digs in the middle of the space right of the card ----------
 function layoutLane() {
   if (innerWidth < 900) { world.lane = null; return; }
@@ -1006,8 +1073,9 @@ function renderMap() {
 }
 function renderBoard() {
   renderMap();
-  const html = sorted().map((m, i) => `<li class="${m.id === party.me ? 'me' : ''}"><span>${i + 1}. ${esc(m.name)}</span><b>${m.total.toLocaleString()} m</b><small>${m.done ? 'done' : `${m.n}/${PER_DAY}`}</small></li>`).join('');
+  const html = sorted().map((m, i) => `<li class="${m.id === party.me ? 'me' : ''}"><span>${i + 1}. ${esc(m.name)}</span><b>${m.total.toLocaleString()} m</b><small>${m.done ? 'done' : `${m.n}/${qs?.length || PER_DAY}`}</small></li>`).join('');
   $('#party-board').innerHTML = $('#party-results').innerHTML = html;
+  renderRace();
 }
 // in a party, the menus stand on the snow so you can see your squad around you
 function toSurface() {
@@ -1030,7 +1098,10 @@ function renderParty() {
   $('#party-start').hidden = $('#party-lock').hidden = !lead;
   $('#party-lock').textContent = party.locked ? 'Unlock the party' : 'Lock the party (no new joins)';
   const d = DIFFS[party.diff];
-  $('#party-start').textContent = `Start the party dig (${d.name}, ${d.time}s)`;
+  $('#party-style').value = party.style; $('#party-style').disabled = !lead;
+  $('#party-start').textContent = party.style !== 'race' ? `Start the party dig (${d.name}, ${d.time}s)`
+    : party.over || !party.round ? 'Start the burrow race' : `Start round ${party.round + 1} of ${RACE_ROUNDS}${party.scored ? '' : ' (skips anyone still digging)'}`;
+  renderRace();
   $('#party-wait').hidden = lead;
   $('#party-wait').textContent = `Waiting for ${party.members.find(m => m.id === party.leader)?.name || 'the leader'} (leader) to start...`;
   world.crew = party.members.filter(m => m.id !== party.me).slice(0, 6).map(m => ({ id: m.id, skin: m.skin, name: m.name, color: mateColor(m.id) }));
@@ -1039,6 +1110,7 @@ function renderParty() {
 $('#party-pick').innerHTML = `<option value="mix">Mixed bag</option>` + Object.entries(PACKS).map(([id, p]) => `<option value="${id}">${esc(p.name)}</option>`).join('');
 $('#party-speed').innerHTML = Object.entries(DIFFS).map(([id, d]) => `<option value="${id}">${d.name} (${d.time}s)</option>`).join('');
 $('#party-pick').addEventListener('change', () => leaderDo({ c: 'set', pick: $('#party-pick').value }));
+$('#party-style').addEventListener('change', () => leaderDo({ c: 'set', style: $('#party-style').value }));
 $('#party-speed').addEventListener('change', () => leaderDo({ c: 'set', diff: $('#party-speed').value }));
 $('#party-lock').addEventListener('click', () => leaderDo({ c: 'lock', on: !party.locked }));
 $('#party-members').addEventListener('click', e => {
