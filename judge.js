@@ -62,12 +62,13 @@ Prompts that describe a feature (something with horns, something huge, something
 Wrong category is "no" (a carrot is not a fruit, a bat is not a bird, a shark is not a mammal, Toronto is not a US state).
 A plain dictionary word is not the name of a game, app or brand. Obscure answers that truly fit are "yes".
 Some prompts name a use, not a kind of thing (a pizza topping, an ice cream flavor, a sandwich filling). The note only says what the answer is, so judge the use: it fits if people really use it that way (ham is a pizza topping even though the note calls it pork; mango is an ice cream flavor). Things that are not food, and parts of the dish itself, are "no" (an oven, a country or the crust is not a pizza topping; a spoon is not an ice cream flavor).
+Jokes, insults and pranks are "no" ("your mom" is not something huge, a person you know is not an answer).
 Reply with JSON only: {"fits": "yes"} or {"fits": "no"}`,
   schema: { type: 'object', properties: { fits: { type: 'string', enum: ['yes', 'no'] } }, required: ['fits'] },
   maxTokens: 14,
 };
 const HOST = {
-  system: `You are a fair game-show host for a word game. Players answer prompts like "Name something with horns". Accept an answer if it fits the prompt in any real, common-sense way, including a part or feature called by that word (a car has a horn, a needle has an eye, a shoe has a tongue). Reject answers that don't fit. Reply with JSON only: {"fits": "yes"} or {"fits": "no"}`,
+  system: `You are a fair game-show host for a word game. Players answer prompts like "Name something with horns". Accept an answer if it fits the prompt in any real, common-sense way, including a part or feature called by that word (a car has a horn, a needle has an eye, a shoe has a tongue). Reject answers that don't fit, and reject jokes, insults and pranks (\"your mom\" is not something huge). Reply with JSON only: {"fits": "yes"} or {"fits": "no"}`,
   schema: FIT.schema, maxTokens: 14,
 };
 // The survey: the answers most people would give, most popular first. Your answer's place in it sets how common it is,
@@ -96,7 +97,7 @@ function topList(q) {
 const sameAnswer = (item, words) => { const bare = w => norm(w).replace(/e?s$/, ''); return words.some(w => w && (bare(item) === bare(w) || bare(item.split(' ').pop()) === bare(w))); };
 
 // bump JUDGE_KEY whenever judging changes, so old verdicts (e.g. made-up words let through) are dropped
-const JUDGE_KEY = 'daily-digs:judge6';
+const JUDGE_KEY = 'daily-digs:judge7';
 try { Object.keys(localStorage).filter(k => k.startsWith('daily-digs:judge') && k !== JUDGE_KEY && k !== 'daily-digs:judge-ready').forEach(k => localStorage.removeItem(k)); } catch {}
 const judgeCache = (() => { try { return JSON.parse(localStorage.getItem(JUDGE_KEY)) || {}; } catch { return {}; } })();
 const saveJudgeCache = () => { try { localStorage.setItem(JUDGE_KEY, JSON.stringify(judgeCache)); } catch {} };
@@ -294,6 +295,7 @@ async function judge(q, typed) {
   const head = headNoun(q), bare = w => norm(w).replace(/e?s$/, '');
   if (!word && head && bare(answer) === bare(head)) return { valid: false, answer, why: `that's just the category. Name a kind of ${head}` };
   if (isAdult(`${typed} ${answer}`, ref.desc)) return { valid: false, answer, why: 'keep it family friendly' };
+  if (/\b(your|ur|yo) ?(mom|mum|mama|momma|mother|dad)\b/i.test(typed)) return { valid: false, answer, why: 'nice try' };
   const rated = await rate;
   const said = String(rated.what || '').split(/[;.]/)[0].trim().slice(0, 50);
   // no AI yet: the short description or first sentence must name what the prompt asks for
