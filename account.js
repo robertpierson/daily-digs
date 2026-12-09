@@ -15,7 +15,7 @@ function renderAccount() {
   $('#acct-btn').hidden = !on;
   if (!on) return;
   const name = user ? user.user_metadata?.username || user.email : '';
-  $('#acct-btn').textContent = user ? name : 'Sign in';
+  $('#acct-btn').textContent = user ? name : 'Save skins'; // no account needed to play; signing in only keeps skins on every device
   $('#acct-in').hidden = !user; $('#acct-out').hidden = !!user;
   $('#acct-name').textContent = name;
   const up = $('#acct-form').dataset.mode === 'up';

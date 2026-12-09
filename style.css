@@ -99,7 +99,7 @@ form { display: flex; gap: 12px; }
 form .btn { width: auto; margin: 0; padding: 0 22px; }
 input {
   flex: 1; min-width: 0;
-  font: 500 22px 'Pixelify Sans', monospace;
+  font: 700 20px 'Nunito', system-ui, sans-serif;
   padding: 10px 12px; border: 0;
   background: var(--wood-lo); color: var(--ink); caret-color: var(--gold);
   box-shadow: inset 0 3px 0 #0e0805;
@@ -229,7 +229,7 @@ footer a { color: inherit; }
 .diff { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
 .diff-label { margin: 12px 0 0; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
 .diff button { display: grid; gap: 1px; padding: 7px 2px 6px; border: 0; cursor: pointer; font: inherit; color: var(--muted); background: rgba(0, 0, 0, 0.3); }
-.diff b { font-family: 'Pixelify Sans', monospace; font-size: 15px; font-weight: 600; }
+.diff b { font-size: 15px; font-weight: 800; }
 .diff small { font-size: 11px; }
 .diff button.on { background: var(--wood-hi); color: var(--ink); box-shadow: inset 0 0 0 2px var(--gold); }
 .diff button.on b { color: var(--gold); }
@@ -253,8 +253,8 @@ footer a { color: inherit; }
 .field { display: grid; gap: 4px; margin: 10px 0; color: var(--muted); font-size: 14px; }
 select { font: inherit; font-size: 17px; color: var(--ink); background: var(--wood-lo); border: 0; padding: 10px; box-shadow: inset 0 0 0 2px var(--wood-hi); }
 .join { margin-top: 4px; }
-.join input { text-transform: uppercase; letter-spacing: 4px; font-family: 'Pixelify Sans', monospace; }
-#party-code b { font-family: 'Pixelify Sans', monospace; font-size: 26px; color: #7deaff; letter-spacing: 3px; }
+.join input { text-transform: uppercase; letter-spacing: 6px; font-weight: 800; }
+#party-code b { font: 800 28px 'Nunito', system-ui, sans-serif; color: #7deaff; letter-spacing: 5px; }
 .members { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .members li { display: flex; align-items: center; gap: 8px; padding: 6px; background: rgba(0, 0, 0, 0.25); font-size: 15px; }
 .members li > span:not(.ctl) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -339,7 +339,7 @@ select { font: inherit; font-size: 17px; color: var(--ink); background: var(--wo
 .hud-left { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
 .acct-btn { font-size: 14px; color: var(--gold); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seg { display: flex; gap: 6px; margin: 12px 0 2px; }
-.seg button { flex: 1; font: 600 15px 'Pixelify Sans', monospace; padding: 8px; border: 0; border-radius: 6px; background: #1a0f08; color: var(--muted); cursor: pointer; }
+.seg button { flex: 1; font: 800 15px 'Nunito', system-ui, sans-serif; padding: 8px; border: 0; border-radius: 6px; background: #1a0f08; color: var(--muted); cursor: pointer; }
 .seg button.on { background: var(--gold); color: #1a0f08; }
 #acct-google { margin-top: 8px; width: 100%; }
 
@@ -355,7 +355,7 @@ select { font: inherit; font-size: 17px; color: var(--ink); background: var(--wo
 @media (prefers-reduced-motion: reduce) { #party-status.busy::before { animation: none !important; } }
 /* hot potato */
 #potato { margin: 8px 0 14px; padding: 10px; background: rgba(0, 0, 0, 0.25); box-shadow: inset 0 0 0 2px #1a0f08; }
-.hp-prompt { font-family: 'Pixelify Sans', monospace; font-size: 22px; margin: 4px 0 8px; }
+.hp-prompt { font-weight: 800; font-size: 21px; margin: 4px 0 8px; }
 #hp-ring li { position: relative; }
 #hp-ring li.hot { box-shadow: inset 3px 0 0 #ff9f43, 0 0 0 2px #ff9f43; }
 #hp-ring li.out { opacity: 0.4; }
@@ -365,8 +365,11 @@ select { font: inherit; font-size: 17px; color: var(--ink); background: var(--wo
 .spud { position: absolute; right: -6px; top: -6px; width: 16px; height: 12px; background: #c8964f; border-radius: 40% 50% 45% 55%;
   box-shadow: inset -2px -2px 0 #8d5a37, inset 2px 1px 0 #e3b873, 0 0 0 1px #1a0f08; animation: spud 0.3s steps(2) infinite; }
 @keyframes spud { 50% { transform: translate(1px, -1px) rotate(8deg); } }
-#hp-in { text-transform: none; letter-spacing: 0; font-family: inherit; }
+#hp-in { text-transform: none; letter-spacing: 0; }
 #potato.mine { box-shadow: inset 0 0 0 2px #ff9f43; }
 #potato.boom { animation: boom 0.5s steps(4); }
 @keyframes boom { 0%, 50% { background: rgba(255, 140, 60, 0.55); transform: translateX(-3px); } 25%, 75% { transform: translateX(3px); } }
 @media (prefers-reduced-motion: reduce) { .spud, #potato.boom { animation: none !important; } }
+
+/* the account button and codes in a plain font: pixel letters are hard to read small */
+#acct-btn { font: 800 15px 'Nunito', system-ui, sans-serif; }
