@@ -105,7 +105,7 @@ renderSmart();
 const seed = () => (Math.random() * 1e9) | 0;
 // prompts: daily = same 7 for everyone, endless = whole pool shuffled, pack/party = 7 given
 // hand-picked daily prompts for a date, by slot (0-6); everything else stays the usual pick
-const DAILY_SWAPS = { '2026-12-09': { 3: 'Name a professional soccer player' } };
+const DAILY_SWAPS = { '2026-12-09': { 3: 'Name a professional athlete' } };
 function startDig(m, list, partyTime) {
   wakeJudge();
   mode = m;
