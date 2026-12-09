@@ -90,7 +90,6 @@ const NO_PAWS = SPR.sit.map((r, i) => (i >= 13 && i <= 16 ? SPR.sit[12] : r));
 const PAW = ['.KK.', 'KqqK', 'KqqK', '.KK.'];
 IMG.digA = bakeSprite(stampRows(stampRows(NO_PAWS, PAW, 0, 10), PAW, 18, 10)); // paws up
 IMG.digB = bakeSprite(stampRows(stampRows(NO_PAWS, PAW, 2, 16), PAW, 16, 16)); // paws scooping low
-IMG.sit.hb = IMG.sitBlink.hb = IMG.sitWink.hb =IMG.digA.hb = IMG.digB.hb = 14;
 
 // Costume art lives in costumes.js (made by tools/costumes.py). The buck teeth always poke out.
 function bakeArt(a, blink, side) {
@@ -107,7 +106,6 @@ function bakeArt(a, blink, side) {
     }).join(''));
   }
   const c = bakeSprite(rows, null, a.pal);
-  c.hb = a.hb;
   return c;
 }
 const skinCache = {};
@@ -204,7 +202,7 @@ const TILES = LAYERS.map((l, i) => {
   return ctx.createPattern(c, 'repeat');
 });
 
-const world = { view: 'lobby', crew: [], emotes: [], skin: 'groundhog', peek: 0, boop: 0, hog: null, shown: 0, target: 0, started: false, cam: 0, particles: [], t: 0, onLayer: null, lastLayer: null };
+const world = { view: 'lobby', crew: [], emotes: [], skin: 'groundhog', boop: 0, hog: null, shown: 0, target: 0, started: false, cam: 0, particles: [], t: 0, onLayer: null, lastLayer: null };
 // confetti of rank-colored dirt around the groundhog (rare answers)
 function burst(color, n) {
   if (SCENE_REDUCED || !world.hog) return;
@@ -391,7 +389,6 @@ function standing(cx, w, hop = 0) {
 
 function drawGroundhog(gx, gy, digging) {
   const boop = world.boop = Math.max(0, world.boop - world.dt * 1.1);
-  const peek = world.peek = Math.max(0, world.peek - world.dt); // seconds, any refresh rate
   const look = skinImgs(world.skin), [anim, emote] = POKES[world.skin] || POKES.groundhog;
   // blink every 4 s; every third time it's a slow wink instead
   const ph = world.t % 4, winkTurn = Math.floor(world.t / 4) % 3 === 2;
@@ -411,19 +408,12 @@ function drawGroundhog(gx, gy, digging) {
   ctx.translate(gx + Math.round(a.dx || 0), fy + Math.round(a.dy || 0));
   if (a.rot) { ctx.translate(0, -h / 2); ctx.rotate(a.rot); ctx.translate(0, h / 2); }
   ctx.scale(a.sx ?? 1, a.sy ?? 1);
-  if (peek > 0 && look.costume && world.started) {
-    // easter egg: the costume's hood slips off. It was a groundhog all along.
-    const hb = img.hb, lift = 10 + Math.round(Math.sin(peek * 3) * 2);
-    ctx.drawImage(img, 0, hb, w, h - hb, -(w >> 1), hb - h, w, h - hb);
-    ctx.drawImage(IMG.sit, 0, 0, 22, 14, -11, hb - h - 14 + 1, 22, 14);
-    ctx.drawImage(img, 0, 0, w, hb, -(w >> 1), -h - lift, w, hb);
-  } else if (breathe && !a.sx) { // breathing: the top half settles down a pixel, no stretched pixels
+  if (breathe && !a.sx) { // breathing: the top half settles down a pixel, no stretched pixels
     const cut = Math.round(h * 0.5);
     ctx.drawImage(img, 0, cut, w, h - cut, -(w >> 1), cut - h, w, h - cut);
     ctx.drawImage(img, 0, 0, w, cut, -(w >> 1), 1 - h, w, cut);
   } else ctx.drawImage(img, -(w >> 1), -h);
   ctx.restore();
-  if (peek > 0 && look.costume && world.started && Math.floor(peek * 4) % 2) { rect('#ffffff', gx + 15, y - 6, 1, 4); rect('#ffffff', gx + 15, y - 1, 1, 1); }
   // every tap sends up its own emote, so fast taps stack a whole column of hearts
   const e = IMG[emote] || IMG.heart;
   world.emotes = world.emotes.filter(m => (m.age += world.dt) < 1.4);

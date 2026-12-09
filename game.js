@@ -217,9 +217,6 @@ function finish(r, typed) {
   if (mode === 'party') partyMe({ total: depth, n: results.length });
 
   const t = tier(m);
-  if (r && t.level >= 4 && world.skin !== 'groundhog') { // a great answer: the disguise slips
-    setTimeout(() => { world.peek = 3; toast('Wait... is that a groundhog in there?'); }, 1300); // after the dig's layer toasts
-  }
   $('#gain').textContent = r ? `+${m.toLocaleString()} m` : 'Time!';
   $('#gain-label').textContent = r ? t.label : 'Not a scratch';
   $('#gain-label').className = `t${t.level}`;
