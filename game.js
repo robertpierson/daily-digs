@@ -73,19 +73,34 @@ function wakeJudge() {
     .catch(e => {
       if (level !== smart) return;
       if (level === 'home') { // PC off: this device's own level for now (not saved, so next visit tries the PC again)
-        homeDown = true; setSmart(deviceSmart(), false); renderSmart();
+        homeDown = true; setSmart(deviceSmart(), false); renderSmart(); watchHome();
         return smart === 'low' ? aiStatus('The home PC AI is off right now, so Wikipedia judges alone. Pick a smarter AI above if this device can take it.') : wakeJudge();
       }
       aiStatus(`The AI judge could not start (${e.message}). Wikipedia is judging instead.`);
     });
 }
 let homeDown = false;
+// while the home PC is off, check every 30 s and switch back to it when it's on (unless the player picked a level)
+let homeTimer = 0;
+function watchHome() {
+  clearInterval(homeTimer);
+  homeTimer = setInterval(async () => {
+    if (!homeDown) return clearInterval(homeTimer);
+    const r = await fetch(AI_URL, { signal: AbortSignal.timeout(6000) }).then(r => r.json()).catch(() => ({}));
+    if (!r.ok || !homeDown) return;
+    clearInterval(homeTimer); homeDown = false; setSmart('home', false); renderSmart(); wakeJudge();
+  }, 30e3);
+}
 function renderSmart() {
   $('#smart').hidden = $('#smart-label').hidden = smart === 'home' && !homeDown; // the picker only shows when the home PC isn't judging
   $('#smart').innerHTML = Object.entries(SMARTS).map(([id, d]) =>
     `<button type="button" data-smart="${id}" class="${smart === id ? 'on' : ''}" aria-pressed="${smart === id}"><b>${d.name}</b><small>${d.note}</small></button>`).join('');
 }
-$('#smart').addEventListener('click', e => { const b = e.target.closest('[data-smart]'); if (b) { setSmart(b.dataset.smart); renderSmart(); wakeJudge(); } });
+$('#smart').addEventListener('click', e => {
+  const b = e.target.closest('[data-smart]'); if (!b) return;
+  if (b.dataset.smart !== 'home') clearInterval(homeTimer); // picked by hand: stay on it
+  setSmart(b.dataset.smart); renderSmart(); wakeJudge();
+});
 renderSmart();
 const seed = () => (Math.random() * 1e9) | 0;
 // prompts: daily = same 7 for everyone, endless = whole pool shuffled, pack/party = 7 given
@@ -110,6 +125,7 @@ function nextPrompt() {
   $('#qnum').textContent = mode === 'endless' ? `Endless · Prompt ${idx + 1} · Shovels left: ${shovels}${judgeBackend ? '' : ' · AI judge loading'}`
     : `${mode === 'pack' ? PACKS[pack].name + ' · ' : mode === 'party' ? (party.game || 'Party') + ' · ' : ''}Prompt ${idx + 1} of ${qs.length}`;
   $('#question').textContent = q;
+  topList(q); // the home PC starts its survey for this prompt now
   $('#answer-form').hidden = false; $('#reveal').hidden = true;
   input.value = ''; input.disabled = false; feedback('');
   input.focus();

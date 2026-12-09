@@ -57,7 +57,8 @@ Reply with JSON only: {"rarity": "...", "what": "..."}
 };
 const FIT = {
   system: `You are a strict, literal fact checker for a word game. Decide if an answer truly fits the prompt.
-You get a reference note (Wikipedia or a dictionary) about the answer. Trust it over your own memory. Words can have several meanings: the answer fits if any real meaning of it fits the prompt.
+You get a reference note (Wikipedia or a dictionary) that says what the answer is. Use it to know what the thing is, then use common knowledge for the rest: the note won't list every feature (a bull has horns even if the note never says so). Words can have several meanings: the answer fits if any real meaning of it fits the prompt.
+Prompts that describe a feature (something with horns, something huge, something red, something that has wheels) fit if the thing usually has that feature in any real sense (a car has a horn, a tower is huge, a ladybug is red).
 Wrong category is "no" (a carrot is not a fruit, a bat is not a bird, a shark is not a mammal, Toronto is not a US state).
 A plain dictionary word is not the name of a game, app or brand. Obscure answers that truly fit are "yes".
 Some prompts name a use, not a kind of thing (a pizza topping, an ice cream flavor, a sandwich filling). The note only says what the answer is, so judge the use: it fits if people really use it that way (ham is a pizza topping even though the note calls it pork; mango is an ice cream flavor). Things that are not food, and parts of the dish itself, are "no" (an oven, a country or the crust is not a pizza topping; a spoon is not an ice cream flavor).
@@ -65,9 +66,33 @@ Reply with JSON only: {"fits": "yes"} or {"fits": "no"}`,
   schema: { type: 'object', properties: { fits: { type: 'string', enum: ['yes', 'no'] } }, required: ['fits'] },
   maxTokens: 14,
 };
+// The survey: the answers most people would give, most popular first. Your answer's place in it sets how common it is,
+// like a real survey. Home PC only (a browser model is too slow for a list). Same prompt, same list for everyone.
+const TOP = {
+  system: `You run a survey for a word game. For the prompt, list the 20 answers people give most often, most popular first.
+Plain short answers (one or two words), lowercase, no duplicates. Reply with JSON only: {"answers": ["...", "..."]}`,
+  schema: { type: 'object', properties: { answers: { type: 'array', items: { type: 'string', maxLength: 30 }, maxItems: 20 } }, required: ['answers'] },
+  maxTokens: 220,
+};
+const TOP_KEY = 'daily-digs:top2';
+const topCache = (() => { try { return JSON.parse(localStorage.getItem(TOP_KEY)) || {}; } catch { return {}; } })();
+const topWait = {};
+// starts when the prompt shows (game.js), so the list is ready by the time you answer
+function topList(q) {
+  if (topCache[q]) return Promise.resolve(topCache[q]);
+  if (judgeBackend?.name !== 'Home PC') return Promise.resolve(null);
+  return (topWait[q] ||= judgeBackend.ask(TOP, `Prompt: "${q}"`).then(r => {
+    const a = Array.isArray(r.answers) ? [...new Set(r.answers.map(x => norm(String(x))).filter(Boolean))].slice(0, 20) : [];
+    if (a.length < 5) return null;
+    topCache[q] = a; try { localStorage.setItem(TOP_KEY, JSON.stringify(topCache)); } catch {}
+    return a;
+  }).catch(() => null).finally(() => { delete topWait[q]; }));
+}
+// "rhino" or "rhinoceros", "goat" or "goats", "helmet" or "viking helmet"
+const sameAnswer = (item, words) => { const bare = w => norm(w).replace(/e?s$/, ''); return words.some(w => w && (bare(item) === bare(w) || bare(item.split(' ').pop()) === bare(w))); };
 
 // bump JUDGE_KEY whenever judging changes, so old verdicts (e.g. made-up words let through) are dropped
-const JUDGE_KEY = 'daily-digs:judge4';
+const JUDGE_KEY = 'daily-digs:judge5';
 try { Object.keys(localStorage).filter(k => k.startsWith('daily-digs:judge') && k !== JUDGE_KEY && k !== 'daily-digs:judge-ready').forEach(k => localStorage.removeItem(k)); } catch {}
 const judgeCache = (() => { try { return JSON.parse(localStorage.getItem(JUDGE_KEY)) || {}; } catch { return {}; } })();
 const saveJudgeCache = () => { try { localStorage.setItem(JUDGE_KEY, JSON.stringify(judgeCache)); } catch {} };
@@ -220,6 +245,8 @@ function parseJSON(raw) {
 // No AI yet: the short description or first sentence must name what the prompt asks for,
 // or mention the prompt's topic there while the full entry names it ("Pepperoni ... pizza ... topping").
 function looseFit(q, r) {
+  // ponytail: open "Name something huge / with horns" prompts can't be checked from an entry; without the AI any real word counts
+  if (/^name (something|anything|a thing)\b/i.test(q)) return true;
   const short = `${r.desc || ''} ${(r.note || '').split(/\. /)[0]}`;
   return headHit(q, short) || (mentions(q, short) && headHit(q, r.note)) || foodRole(q, r);
 }
@@ -232,6 +259,7 @@ async function judge(q, typed) {
   if (judgeCache[key]) return judgeCache[key];
   const word = /\bword\b/i.test(q), ask = q.replace(/^name /i, '');
   const b = judgeBackend; // null while still loading
+  const top = word ? Promise.resolve(null) : topList(q);
   const rate = b ? b.ask(RATE, `Prompt: "${q}"\nAnswer: ${typed}`).catch(() => ({})) : Promise.resolve({}); // runs during lookup
   let answer = typed.toLowerCase(), ref = await lookup(typed);
   if (ref.found === false) {
@@ -266,7 +294,13 @@ async function judge(q, typed) {
   }
   const what = valid ? said || (ref.desc || '').split(/[,;]/)[0].slice(0, 60) : '';
   const aiIdx = rated.rarity ? Math.max(0, RARITIES.indexOf(rated.rarity)) : null;
-  const r = { valid, answer: answer.replace(/ \(.*\)$/, ''), what, rarity: RARITIES[blendRarity(aiIdx, word ? null : ref.views)] };
+  let rIdx = blendRarity(aiIdx, word ? null : ref.views);
+  const list = valid && await top;
+  if (list) { // in the survey: top 3 very common, next 5 common, the rest uncommon. Not in it: at least uncommon
+    const i = list.findIndex(x => sameAnswer(x, [answer, typed, answer.replace(/ \(.*\)$/, '')]));
+    rIdx = i < 0 ? Math.max(2, rIdx) : i < 3 ? 0 : i < 8 ? 1 : 2;
+  }
+  const r = { valid, answer: answer.replace(/ \(.*\)$/, ''), what, rarity: RARITIES[rIdx] };
   if (ref.found && b && !offline) { judgeCache[key] = r; saveJudgeCache(); }
   return r;
 }

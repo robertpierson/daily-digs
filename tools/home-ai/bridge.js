@@ -1,6 +1,6 @@
 // Home PC AI bridge for Daily Digs: lets the game (even on a Chromebook) use a big model running on a home PC.
 //   game -> daily-digs.vercel.app/api/ai -> Cloudflare quick tunnel -> this bridge (127.0.0.1:8787) -> Ollama (127.0.0.1:11434)
-// Only judge-shaped calls get through: short text in, at most 64 tokens of JSON out, rate limited.
+// Only judge-shaped calls get through: short text in, at most 240 tokens of JSON out, rate limited.
 // Needs: Ollama with the model pulled, cloudflared, and a key in %USERPROFILE%\dd-ai\key.txt whose sha256 is in ai_host.key_hash.
 // Run: node bridge.js   (start-hidden.vbs runs it at login with no window)
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
@@ -28,7 +28,7 @@ async function judge(b) {
     body: JSON.stringify({
       model: MODEL, stream: false, think: false, format: b.schema, keep_alive: '30m',
       messages: [{ role: 'system', content: b.system }, { role: 'user', content: b.text }],
-      options: { temperature: 0, num_predict: Math.min(64, Math.max(1, b.max | 0 || 40)) },
+      options: { temperature: 0, num_predict: Math.min(240, Math.max(1, b.max | 0 || 40)) },
     }),
   });
   if (!r.ok) return [502, { error: 'ollama ' + r.status }];
