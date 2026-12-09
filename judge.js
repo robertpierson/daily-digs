@@ -40,7 +40,7 @@ const RARITIES = ['very common', 'common', 'uncommon', 'rare', 'very rare', 'ult
 const RATE = {
   system: `You help judge a word game. Players get a prompt like "Name a fruit" and type one answer.
 Reply with JSON only: {"rarity": "...", "what": "..."}
-- what: at most 6 honest words saying what the answer actually is (e.g. "a tropical fruit", "a flying mammal", "a city in Canada").
+- what: at most 6 honest words saying what the answer actually is, and how it fits the prompt if it does (e.g. "a tropical fruit", "a flying mammal", "a vehicle with a horn").
 - rarity: if you asked 100 random people the prompt, how many would give this answer?
   "very common" = the first thing most people say (apple for fruit, dog for mammal)
   "common" = well known, often said (mango, kiwi)
@@ -58,13 +58,17 @@ Reply with JSON only: {"rarity": "...", "what": "..."}
 const FIT = {
   system: `You are a strict, literal fact checker for a word game. Decide if an answer truly fits the prompt.
 You get a reference note (Wikipedia or a dictionary) that says what the answer is. Use it to know what the thing is, then use common knowledge for the rest: the note won't list every feature (a bull has horns even if the note never says so). Words can have several meanings: the answer fits if any real meaning of it fits the prompt.
-Prompts that describe a feature (something with horns, something huge, something red, something that has wheels) fit if the thing usually has that feature in any real sense (a car has a horn, a tower is huge, a ladybug is red).
+Prompts that describe a feature (something with horns, something huge, something red, something that has wheels) fit if the thing usually has that feature in any real sense (a car has a horn, a tower is huge, a ladybug is red). A part called by that word counts too: a car has a horn, a needle has an eye, a bed has a head.
 Wrong category is "no" (a carrot is not a fruit, a bat is not a bird, a shark is not a mammal, Toronto is not a US state).
 A plain dictionary word is not the name of a game, app or brand. Obscure answers that truly fit are "yes".
 Some prompts name a use, not a kind of thing (a pizza topping, an ice cream flavor, a sandwich filling). The note only says what the answer is, so judge the use: it fits if people really use it that way (ham is a pizza topping even though the note calls it pork; mango is an ice cream flavor). Things that are not food, and parts of the dish itself, are "no" (an oven, a country or the crust is not a pizza topping; a spoon is not an ice cream flavor).
 Reply with JSON only: {"fits": "yes"} or {"fits": "no"}`,
   schema: { type: 'object', properties: { fits: { type: 'string', enum: ['yes', 'no'] } }, required: ['fits'] },
   maxTokens: 14,
+};
+const HOST = {
+  system: `You are a fair game-show host for a word game. Players answer prompts like "Name something with horns". Accept an answer if it fits the prompt in any real, common-sense way, including a part or feature called by that word (a car has a horn, a needle has an eye, a shoe has a tongue). Reject answers that don't fit. Reply with JSON only: {"fits": "yes"} or {"fits": "no"}`,
+  schema: FIT.schema, maxTokens: 14,
 };
 // The survey: the answers most people would give, most popular first. Your answer's place in it sets how common it is,
 // like a real survey. Home PC only (a browser model is too slow for a list). Same prompt, same list for everyone.
@@ -92,7 +96,7 @@ function topList(q) {
 const sameAnswer = (item, words) => { const bare = w => norm(w).replace(/e?s$/, ''); return words.some(w => w && (bare(item) === bare(w) || bare(item.split(' ').pop()) === bare(w))); };
 
 // bump JUDGE_KEY whenever judging changes, so old verdicts (e.g. made-up words let through) are dropped
-const JUDGE_KEY = 'daily-digs:judge5';
+const JUDGE_KEY = 'daily-digs:judge6';
 try { Object.keys(localStorage).filter(k => k.startsWith('daily-digs:judge') && k !== JUDGE_KEY && k !== 'daily-digs:judge-ready').forEach(k => localStorage.removeItem(k)); } catch {}
 const judgeCache = (() => { try { return JSON.parse(localStorage.getItem(JUDGE_KEY)) || {}; } catch { return {}; } })();
 const saveJudgeCache = () => { try { localStorage.setItem(JUDGE_KEY, JSON.stringify(judgeCache)); } catch {} };
@@ -225,6 +229,15 @@ async function otherMeaning(answer, ask) {
   } catch { return null; }
 }
 
+// a phrase with no page of its own: the top search hit, only if every word of the phrase is in its title or snippet
+async function phraseHit(typed) {
+  try {
+    const j = await getJSON('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&list=search&srlimit=3&srsearch=' + encodeURIComponent(typed));
+    const words = norm(typed).split(' ').filter(w => w.length > 2);
+    return (j.query?.search || []).find(h => { const t = norm(`${h.title} ${h.snippet.replace(/<[^>]+>/g, '')}`); return words.every(w => t.includes(w)); })?.title || null;
+  } catch { return null; }
+}
+
 // typo fix: Wikipedia's "did you mean", or a top search hit spelled almost the same
 async function suggest(typed) {
   try {
@@ -266,6 +279,11 @@ async function judge(q, typed) {
     const fix = await suggest(typed);
     if (fix) { const r2 = await lookup(fix); if (r2.found) { ref = r2; answer = fix.toLowerCase(); } }
   }
+  if (ref.found === false && /\s/.test(typed)) { // "lotus fruit": try "lotus", then Wikipedia's best page for the phrase
+    const h = headNoun(q), short = h && typed.replace(new RegExp(`\\b${h}(e?s)?\\b`, 'i'), ' ').replace(/\s+/g, ' ').trim();
+    const hit = short && short !== typed ? short : await phraseHit(typed), r2 = hit ? await lookup(hit) : { found: false };
+    if (r2.found) ref = r2;
+  }
   if (ref.found === false) return { valid: false, answer, why: 'not a real word' }; // made up: no AI needed
   if (ref.found && !word && closeEnough(typed, ref.title)) answer = ref.title.toLowerCase();
   if (!wordRule(q, answer)) {
@@ -281,8 +299,9 @@ async function judge(q, typed) {
   // no AI yet: the short description or first sentence must name what the prompt asks for
   let offline = false; // the AI dropped out mid-answer (home PC went off): judge from the entry, don't cache
   const fit = async r => !b ? looseFit(q, r)
-    : (await b.ask(FIT, `Prompt: "${q}"\nAnswer: ${answer}${said ? ` (${said})` : ''}`
-      + `\nNote: ${r.note || 'none (lookup failed)'}\nIs ${answer} really ${ask}?`)
+    : (await b.ask(FIT, `Prompt: "${q}"\nAnswer: ${answer}${said && !/^something\b/i.test(ask) ? ` (${said})` : ''}` // a guessed description steers feature prompts wrong ("car: a vehicle with a grille")
+      + `\nNote: ${r.note || 'none (lookup failed)'}\n${/^something\b/i.test(ask)
+        ? `Does ${answer} fit "${ask}" in any real sense (a part or feature with that name counts)?` : `Is ${answer} really ${ask}?`}`)
       .catch(() => { offline = true; return { fits: looseFit(q, r) ? 'yes' : 'no' }; })).fits === 'yes'
       || (topicHit(q, said) && mentions(q, r.note)) // backstop a flaky "no" only when the reference agrees
       || foodRole(q, r); // "chicken" for a pizza topping: the entry is about the bird, but it's a food
@@ -292,13 +311,16 @@ async function judge(q, typed) {
     const alt = await otherMeaning(answer, headNoun(q) || ask); // "mole animal" finds Mole (animal)
     if (alt?.found && await fit(alt)) { valid = true; ref = alt; }
   }
+  // feature prompts get a second opinion without the note, which anchors the model on what the thing is (car: no horns?)
+  if (!valid && b && !offline && /^something\b/i.test(ask))
+    valid = (await b.ask(HOST, `Prompt: "${q}"\nAnswer: ${answer}\nDoes it fit?`).catch(() => ({}))).fits === 'yes';
   const what = valid ? said || (ref.desc || '').split(/[,;]/)[0].slice(0, 60) : '';
   const aiIdx = rated.rarity ? Math.max(0, RARITIES.indexOf(rated.rarity)) : null;
   let rIdx = blendRarity(aiIdx, word ? null : ref.views);
   const list = valid && await top;
   if (list) { // in the survey: top 3 very common, next 5 common, the rest uncommon. Not in it: at least uncommon
     const i = list.findIndex(x => sameAnswer(x, [answer, typed, answer.replace(/ \(.*\)$/, '')]));
-    rIdx = i < 0 ? Math.max(2, rIdx) : i < 3 ? 0 : i < 8 ? 1 : 2;
+    rIdx = i < 0 ? Math.max(2, rIdx - 1) : i < 3 ? 0 : i < 8 ? 1 : 2; // off the list, digging deep still takes real obscurity
   }
   const r = { valid, answer: answer.replace(/ \(.*\)$/, ''), what, rarity: RARITIES[rIdx] };
   if (ref.found && b && !offline) { judgeCache[key] = r; saveJudgeCache(); }

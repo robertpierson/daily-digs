@@ -1227,3 +1227,13 @@ if (ADMIN) {
 }
 
 home();
+
+// ---------- new version out: reload by itself on the menu (never mid-dig or in a party), no hard refresh needed ----------
+const version = () => Promise.all(['game.js', 'judge.js', 'logic.js', 'style.css'].map(f =>
+  fetch(f, { method: 'HEAD', cache: 'no-store' }).then(r => r.headers.get('etag')).catch(() => null))).then(v => (v.every(Boolean) ? v.join() : null));
+let version0 = null;
+version().then(v => { version0 = v; });
+setInterval(async () => {
+  const v = await version();
+  if (v && version0 && v !== version0 && $('#play').hidden && $('#end').hidden && !party.peer) location.reload();
+}, 120e3);
