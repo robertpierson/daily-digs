@@ -768,6 +768,16 @@ const okSkin = k => (COSTUME_ART[k] ? k : 'groundhog');
 // the PeerJS server, which left guests stuck on "Joining...". Same shape as PeerJS (Peer, connect, on, send) so the
 // party code above and below didn't change. Each peer polls about twice a second while in a party.
 const PARTY_RPC = location.origin + '/sb/rest/v1/rpc/party_sync', PARTY_KEY = 'sb_publishable_NvM_xPnRLMXOeF-Xcilznw_mWHqWDZD';
+// Background tabs slow timers to about once a minute, so a host who switched away to send the code couldn't let
+// friends in (joins timed out, then worked on the 3rd try). A worker's timer isn't slowed: the line keeps polling.
+const lineTick = (() => {
+  try {
+    const w = new Worker(URL.createObjectURL(new Blob(['onmessage=e=>setTimeout(()=>postMessage(e.data[0]),e.data[1])'], { type: 'text/javascript' })));
+    const cbs = new Map(); let n = 0;
+    w.onmessage = e => { const f = cbs.get(e.data); cbs.delete(e.data); f?.(); };
+    return (f, ms) => { cbs.set(++n, f); w.postMessage([n, ms]); };
+  } catch { return (f, ms) => setTimeout(f, ms); }
+})();
 class Emitter {
   h = {};
   on(e, f) { (this.h[e] ||= []).push(f); return this; }
@@ -789,7 +799,9 @@ class RelayPeer extends Emitter {
   connect(id) {
     const l = new Line(this, id); this.lines.set(id, l);
     this.out.push({ to: id, body: { t: '__open' } });
-    setTimeout(() => { if (!l.open && !l.done) { l.done = true; this.lines.delete(id); this.emit('error', { type: 'peer-unavailable' }); } }, 12000);
+    // a host whose phone is asleep answers late: say so, and keep waiting a good while before giving up
+    setTimeout(() => { if (!l.open && !l.done) this.emit('slow'); }, 5000);
+    setTimeout(() => { if (!l.open && !l.done) { l.done = true; this.lines.delete(id); this.emit('error', { type: 'peer-unavailable' }); } }, 40000);
     return l;
   }
   reconnect() {}
@@ -799,7 +811,15 @@ class RelayPeer extends Emitter {
     if (this.out.length) this.post(); // say bye
   }
   post() {
-    const msgs = this.out.splice(0, 40);
+    // the server takes 40 messages / 16 KB a call. A big party's updates overran that, the call failed, and the same
+    // batch retried forever: the party froze. Send what fits; the rest goes next tick
+    const msgs = []; let size = 0;
+    while (this.out.length && msgs.length < 40) {
+      const n = JSON.stringify(this.out[0]).length;
+      if (n > 15000) { this.out.shift(); continue; } // can't ever fit: drop it rather than jam the line
+      if (msgs.length && size + n > 12000) break;
+      msgs.push(this.out.shift()); size += n;
+    }
     return fetch(PARTY_RPC, { method: 'POST', signal: AbortSignal.timeout(8000), keepalive: this.destroyed, // bye still goes out as the tab closes
       headers: { apikey: PARTY_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ me: this.id, msgs, watch: [...this.lines.keys()].slice(0, 10), claim: this.claim }) })
@@ -836,7 +856,7 @@ class RelayPeer extends Emitter {
       if (this.claim) { this.destroyed = true; return this.emit('error', { message: "couldn't reach the party server" }); }
       if (!this.disconnected) { this.disconnected = true; this.emit('disconnected'); }
     }
-    if (!this.destroyed) setTimeout(() => this.sync(), this.out.length ? 150 : 500);
+    if (!this.destroyed) lineTick(() => this.sync(), this.out.length ? 150 : 500);
   }
 }
 const loadPeer = async () => RelayPeer;
@@ -970,6 +990,7 @@ async function joinParty(code) {
   try {
     const Peer = await loadPeer(), peer = new Peer();
     peer.on('open', () => { if (!party.hostConn) hookHost(peer, code, 3); });
+    peer.on('slow', () => { if (!party.hostConn) partyStatus("Knocking... the host's screen may be asleep. Ask them to open the game.", true); });
     peer.on('disconnected', () => { if (party.peer === peer && !peer.destroyed) setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 1000); });
     peer.on('error', e => {
       if (party.peer === peer) { // already in: a lost line retries, but a host that's gone is gone
@@ -1211,10 +1232,17 @@ function renderMap() {
   }).join('');
   el.querySelectorAll('canvas').forEach(c => paintCostume(c, c.dataset.c));
   // friends in tunnels next to yours, as many as fit beside you on screen
-  const lane = world.lane || { c: AW / 2, w: AW }, amp = world.lane ? Math.min(lane.w * 0.05, 12) : Math.min(AW * 0.18, 40), old = world.friends || [];
-  world.friends = ms.filter(m => m.id !== party.me).slice(0, 6).map((m, i) => ({
-    id: m.id, skin: m.skin, name: m.name, color: mateColor(m.id), m: m.total, shown: old.find(f => f.id === m.id)?.shown, off: (i % 2 ? 1 : -1) * (34 + (i >> 1) * 32),
-  })).filter(f => Math.abs(f.off) + amp + 16 < lane.w / 2); // only as many as fit beside you
+  const lane = world.lane || { c: AW / 2, w: AW }, old = world.friends || [];
+  // spread them evenly, as close as burrows can sit without merging, so a big party still fits on screen. Left of you
+  // the wiggle may tuck an edge under the card; on the right they stop short of this depth map
+  const mates = ms.filter(m => m.id !== party.me).slice(0, 6), rows = Math.ceil(mates.length / 2) || 1;
+  const gap = Math.round(Math.max(29, Math.min(34, (lane.w / 2 - 12) / rows)));
+  const room = { [-1]: lane.w / 2 + 4, 1: lane.w / 2 - Math.ceil(105 / S) }, slots = [];
+  for (let k = 1; k <= 6 && slots.length < mates.length; k++) for (const sd of [-1, 1]) if (gap * k + 14 < room[sd] && slots.length < mates.length) slots.push([sd * gap * k, k]);
+  world.friends = mates.slice(0, slots.length).map((m, i) => ({
+    id: m.id, skin: m.skin, name: m.name, color: mateColor(m.id), m: m.total, shown: old.find(f => f.id === m.id)?.shown,
+    off: slots[i][0], lift: gap < 34 && slots[i][1] % 2 === 0 ? 9 : 0, // every other row's name tags step up so they don't overlap
+  }));
 }
 function renderBoard() {
   renderMap();

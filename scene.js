@@ -519,7 +519,7 @@ function frame(now) {
     drawTunnel(top, f.shown, f.off);
   }
   drawTunnel(top, climbing ? Math.max(m, world.hole || 0) : m); // the hole stays while you climb out
-  if (world.started && top < SURFACE + 20) dirtPile(pathX(0) + 17);
+  if (world.started && top < SURFACE + 20 && !world.friends?.length) dirtPile(pathX(0) + 17); // a party's holes sit too close for heaps
 
   // core glow
   const coreY = wy(7000);
@@ -563,7 +563,7 @@ function frame(now) {
     if (fy < top - 40 || fy > bot + 40) continue; // off screen
     const fr = busy ? (Math.floor(world.t * 10 + f.off) % 2 ? img.digA : img.digB) : (world.t + f.off * 0.05) % 4 > 3.85 ? img.sitBlink : img.sit;
     drawMate(f, fr, fx, fy + 10);
-    tag(f, fx, fy + 10 - fr.height - top);
+    tag(f, fx, fy + 10 - fr.height - (f.lift || 0) - top);
   }
   drawGroundhog(gx, gy, digging);
   world.mateHits = world.mateHitsNext; world.mateHitsNext = [];
