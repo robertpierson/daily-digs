@@ -135,7 +135,7 @@ const curQ = () => qs[idx % qs.length];
 function nextPrompt() {
   const q = curQ();
   $('#qnum').textContent = mode === 'endless' ? `Endless · Prompt ${idx + 1} · Shovels left: ${shovels}${judgeBackend ? '' : ' · AI judge loading'}`
-    : `${mode === 'pack' ? PACKS[pack].name + ' · ' : mode === 'party' ? (party.game || 'Party') + ' · ' : ''}Prompt ${idx + 1} of ${qs.length}`;
+    : `${mode === 'pack' ? PACKS[pack].name + ' · ' : mode === 'party' ? 'Party · ' : ''}Prompt ${idx + 1} of ${qs.length}`;
   $('#question').textContent = q;
   if (mode === 'endless') endlessNext(q);
   topList(q); // the home PC starts its survey for this prompt now
@@ -267,7 +267,7 @@ function showEnd(total, res, kind) {
   $('#burrow-up').hidden = !world.started || world.shown < 1; // only when you're down a hole
   $('#earned').textContent = '';
   $('#end-title').textContent = daily ? `Daily Digs #${DAY}` : kind === 'pack' ? `${PACKS[pack].name} preset`
-    : kind === 'party' ? `${party.game || 'Party dig'} · code ${party.code}` : `Endless burrow · ${res.length} answers · best ever ${(store.endlessBest || 0).toLocaleString()} m`;
+    : kind === 'party' ? `Party dig · code ${party.code}` : `Endless burrow · ${res.length} answers · best ever ${(store.endlessBest || 0).toLocaleString()} m`;
   $('#party-results').hidden = kind !== 'party'; renderBoard();
   $('#again').textContent = kind === 'pack' ? `Another ${PACKS[pack].name} round` : kind === 'party' ? 'Back to the party' : 'Endless burrow';
   $('#again').onclick = () => (kind === 'pack' ? startPack(pack) : kind === 'party' ? openTab('party') : startDig('endless'));
@@ -760,7 +760,7 @@ $('#pass-list').addEventListener('click', e => {
 // Peer to peer (WebRTC). PeerJS's free public server only introduces the players; the host relays scores.
 // The host (who made the party) relays everything. The leader (crown) runs the party: topic, speed, start,
 // lock, kick, pass the crown. The leader starts as the host and goes back to the host if the leader leaves.
-const PARTY0 = () => ({ peer: null, host: false, code: '', conns: [], hostConn: null, members: [], me: null, leader: null, pick: 'mix', diff: 'normal', locked: false, style: 'dig', round: 0, pos: {}, log: [], scored: true, over: false, game: '' });
+const PARTY0 = () => ({ peer: null, host: false, code: '', conns: [], hostConn: null, members: [], me: null, leader: null, pick: 'mix', diff: 'normal', locked: false, style: 'dig', hp: null });
 const party = PARTY0();
 store.name ||= 'Groundhog';
 $('#party-name').value = store.name;
@@ -856,9 +856,8 @@ function partyMe(info) {
 }
 function broadcast() {
   if (!party.members.some(m => m.id === party.leader)) party.leader = party.me; // the leader left: crown back to the host
-  if (party.style === 'race' && !party.scored && party.members.every(m => m.done)) scoreRound(); // everyone's done digging
-  const msg = { t: 'party', code: party.code, members: party.members, leader: party.leader, pick: party.pick, diff: party.diff, locked: party.locked,
-    style: party.style, round: party.round, pos: party.pos, log: party.log, scored: party.scored, over: party.over, game: party.game };
+  if (party.hp?.on) potatoFix(); // someone left mid-game
+  const msg = { t: 'party', code: party.code, members: party.members, leader: party.leader, pick: party.pick, diff: party.diff, locked: party.locked, style: party.style };
   party.conns.forEach(c => c.open && c.send(msg));
   renderParty();
 }
@@ -868,7 +867,7 @@ const okDiff = k => (DIFFS[k] ? k : 'normal');
 function runCmd(d) {
   if (d.c === 'set') {
     if (d.pick != null) party.pick = okPick(d.pick); if (d.diff != null) party.diff = okDiff(d.diff);
-    if (d.style != null && okStyle(d.style) !== party.style) Object.assign(party, { style: okStyle(d.style), round: 0, pos: {}, log: [], scored: true, over: false });
+    if (d.style != null) party.style = okStyle(d.style);
   }
   if (d.c === 'lock') party.locked = !!d.on;
   if (d.c === 'lead' && party.members.some(m => m.id === d.id)) { party.leader = String(d.id); toast(`${party.members.find(m => m.id === d.id).name} is the party leader now.`); }
@@ -888,6 +887,8 @@ function leaderDo(d) {
 function hostGot(conn, d) {
   if (!d || typeof d !== 'object') return;
   if (d.t === 'cmd') { if (conn.peer === party.leader && ['set', 'lock', 'lead', 'kick', 'start'].includes(d.c)) runCmd({ c: d.c, pick: d.pick, diff: d.diff, style: d.style, on: d.on, id: String(d.id || '') }); return; }
+  if (d.t === 'hpa') return potatoAnswer(conn.peer, String(d.a || '').slice(0, 40));
+  if (d.t === 'poke') return relayPoke(conn.peer, String(d.to || ''));
   if (d.t !== 'me') return;
   let m = party.members.find(x => x.id === conn.peer);
   if (!m) {
@@ -903,12 +904,11 @@ function guestGot(d) {
   if (d.t === 'party' && Array.isArray(d.members)) {
     party.code = String(d.code).slice(0, 4);
     party.members = d.members.slice(0, 8).map(m => ({ id: String(m.id), name: cleanName(m.name), skin: okSkin(m.skin), total: +m.total || 0, n: +m.n || 0, done: !!m.done }));
-    Object.assign(party, { leader: String(d.leader), pick: okPick(d.pick), diff: okDiff(d.diff), locked: !!d.locked, style: okStyle(d.style),
-      round: Math.max(0, Math.min(RACE_ROUNDS, +d.round || 0)), scored: !!d.scored, over: !!d.over, game: String(d.game || '').slice(0, 40),
-      log: Array.isArray(d.log) ? d.log.slice(-8).map(l => String(l).slice(0, 80)) : [],
-      pos: Object.fromEntries(party.members.map(m => [m.id, Math.max(0, Math.min(RACE.length - 1, +d.pos?.[m.id] || 0))])) });
+    Object.assign(party, { leader: String(d.leader), pick: okPick(d.pick), diff: okDiff(d.diff), locked: !!d.locked, style: okStyle(d.style) });
     renderParty();
   }
+  if (d.t === 'hp') gotPotato(d.hp);
+  if (d.t === 'poked') gotPoke(String(d.from), String(d.to));
   if (d.t === 'kicked' || d.t === 'locked') {
     party.bye = true; leaveParty();
     partyStatus(d.t === 'kicked' ? 'The party leader removed you from the party.' : 'That party is locked or full.');
@@ -916,7 +916,6 @@ function guestGot(d) {
   if (d.t === 'start' && Array.isArray(d.prompts) && d.prompts.length) {
     if (!$('#play').hidden) return toast('Your party started a dig. Finish this one, then catch the next!');
     $('#opening').hidden = true;
-    party.game = String(d.game || '').slice(0, 40);
     startDig('party', d.prompts.slice(0, PER_DAY).map(q => String(q).slice(0, 80)), Math.max(8, Math.min(60, +d.time || 30)));
   }
 }
@@ -995,73 +994,155 @@ function leaveParty() {
 }
 function startParty() {
   if (!party.host) return;
-  const pick = party.pick, race = party.style === 'race';
-  let n = PER_DAY, time = DIFFS[party.diff].time;
-  party.game = '';
-  if (race) {
-    if (!party.scored) scoreRound(); // the leader moved on: whoever's still digging keeps what they have
-    if (party.over || !party.round) Object.assign(party, { round: 0, pos: {}, log: [], over: false });
-    const left = MINIS.filter(m => m !== party.mini), g = left[(Math.random() * left.length) | 0]; // never the same mini twice in a row
-    party.round++; party.mini = g; party.scored = false;
-    party.game = `Round ${party.round}/${RACE_ROUNDS}: ${g.name}`;
-    n = g.n; time = Math.max(8, Math.round(time * g.t));
-  }
+  if (party.style === 'potato') return startPotato();
+  const pick = party.pick, n = PER_DAY, time = DIFFS[party.diff].time;
   const list = pick === 'mix' ? shuffled(PROMPTS.length, seed()).slice(0, n).map(i => PROMPTS[i])
     : shuffled(PACKS[pick].prompts.length, seed()).slice(0, n).map(i => PACKS[pick].prompts[i]);
   party.members.forEach(m => Object.assign(m, { total: 0, n: 0, done: false }));
   broadcast();
-  party.conns.forEach(c => c.open && c.send({ t: 'start', prompts: list, time, game: party.game }));
+  party.conns.forEach(c => c.open && c.send({ t: 'start', prompts: list, time }));
   startDig('party', list, time);
 }
 const sorted = () => [...party.members].sort((a, b) => b.total - a.total);
+const okStyle = k => (k === 'potato' ? 'potato' : 'dig');
 
-// ---------- burrow race: a board game. Each round is a quick mini dig; how you place moves you down the tunnel ----------
-// Tiles: T tunnel (+3), C cave-in (-3), W worm swap (trade places with whoever's in front). First to the end, or furthest
-// after the last round, wins. The host scores every round and sends the board to everyone.
-const RACE = 'S..T.C..W..T.C...W.T..C..T.W.CF', RACE_ROUNDS = 5;
-const RACE_TILES = { T: 'Tunnel +3', C: 'Cave-in -3', W: 'Worm: swap with the leader', F: 'Finish' };
-const MINIS = [
-  { name: 'Speed dig', n: 3, t: 0.6, x: 1 }, { name: 'Deep dig', n: 5, t: 1, x: 1 }, { name: 'One shot (double moves)', n: 1, t: 1, x: 2 },
-  { name: 'Blitz', n: 4, t: 0.45, x: 1 }, { name: 'Gold rush (double moves)', n: 3, t: 1, x: 2 },
-];
-const okStyle = k => (k === 'race' ? 'race' : 'dig');
-const STEPS = [6, 4, 3]; // 1st, 2nd, 3rd; everyone else who dug anything moves 2
-function scoreRound() {
-  party.scored = true;
-  const end = RACE.length - 1, x = party.mini?.x || 1, log = [], ms = party.members, at = id => party.pos[id] || 0;
-  const ranked = [...ms].sort((a, b) => b.total - a.total);
-  ranked.forEach(m => {
-    const place = ranked.findIndex(o => o.total === m.total); // ties move the same
-    const steps = m.total > 0 ? (STEPS[place] ?? 2) * x : 0;
-    party.pos[m.id] = Math.min(end, at(m.id) + steps);
-    log.push(`${m.name} moved ${steps}.`);
-  });
-  ranked.forEach(m => {
-    const tile = RACE[at(m.id)];
-    if (tile === 'T') { party.pos[m.id] = Math.min(end, at(m.id) + 3); log.push(`${m.name} found a tunnel: +3!`); }
-    if (tile === 'C') { party.pos[m.id] = Math.max(0, at(m.id) - 3); log.push(`${m.name} hit a cave-in: -3.`); }
-    if (tile === 'W') {
-      const lead = ms.filter(o => o !== m).sort((a, b) => at(b.id) - at(a.id))[0];
-      if (lead && at(lead.id) > at(m.id)) { const p = at(m.id); party.pos[m.id] = at(lead.id); party.pos[lead.id] = p; log.push(`${m.name} rode a worm and swapped with ${lead.name}!`); }
-    }
-  });
-  const best = [...ms].sort((a, b) => at(b.id) - at(a.id) || b.total - a.total)[0];
-  if (best && (at(best.id) >= end || party.round >= RACE_ROUNDS)) { party.over = true; log.push(`${best.name} wins the burrow race!`); }
-  party.log = log.slice(-8);
+// ---------- hot potato: one prompt, one potato. Name an answer to pass it on before it blows ----------
+// The fuse is hidden: 10-30 s, shared by the whole party and still burning as the potato moves. Passing with under
+// 8 s left tops it back up to 8. When it blows, whoever holds it loses a life, and a new prompt and fuse start.
+// Answers can't repeat within a prompt. Last groundhog standing wins. The host runs the clock and judges every answer.
+const LIVES = 2, POTATO_PROMPTS = PROMPTS.filter(p => !/\bword\b/i.test(p));
+const hpHost = { fuseEnd: 0, left: 0, judging: false, timer: 0 };
+const alive = hp => hp.order.filter(id => hp.lives[id] > 0);
+const nextAlive = (hp, id) => { const a = alive(hp); return a[(a.indexOf(id) + 1) % a.length] || a[0]; };
+function startPotato() {
+  if (!party.host || party.members.length < 2) return toast('Hot potato needs at least 2 players.');
+  const order = party.members.map(m => m.id);
+  party.hp = { on: true, order, lives: Object.fromEntries(order.map(id => [id, LIVES])), names: {}, used: [], last: null, popped: null, winner: null, n: 0 };
+  newFuse(order[(Math.random() * order.length) | 0]);
+  clearInterval(hpHost.timer);
+  hpHost.timer = setInterval(() => { // the host's clock: blow up the potato when the hidden fuse runs out
+    if (!party.hp?.on || !party.host) return clearInterval(hpHost.timer);
+    if (!hpHost.judging && Date.now() >= hpHost.fuseEnd) blowUp();
+  }, 200);
+  sendPotato();
 }
-function renderRace() {
-  const on = party.style === 'race' && !!party.peer && party.round > 0;
-  ['#race', '#race-end'].forEach(s => {
-    const el = $(s); el.hidden = !on || (s === '#race-end' && $('#end').hidden);
-    if (el.hidden) return;
-    const here = i => party.members.filter(m => (party.pos[m.id] || 0) === i);
-    const head = party.over ? 'Final board' : `Round ${party.round} of ${RACE_ROUNDS}${party.scored ? '' : ' (waiting for everyone to finish)'}`;
-    el.innerHTML = `<p class="hints">${head}</p><div class="race">${[...RACE].map((t, i) => `<span class="tile t-${t}" title="${RACE_TILES[t] || ''}">${here(i).map(m =>
-      `<i style="background:${m.id === party.me ? 'var(--gold)' : mateColor(m.id)}" title="${esc(m.name)}">${esc(m.name[0])}</i>`).join('')}</span>`).join('')}</div>`
-      + `<p class="hints">Green tunnel +3 · red cave-in -3 · purple worm swaps you with the leader</p>`
-      + (party.scored ? `<ul class="race-log">${party.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '');
+function newFuse(holder) {
+  const hp = party.hp, avoid = new Set([hp.prompt]);
+  let q; do q = POTATO_PROMPTS[(Math.random() * POTATO_PROMPTS.length) | 0]; while (avoid.has(q));
+  Object.assign(hp, { holder, prompt: q, used: [], n: hp.n + 1 });
+  hpHost.fuseEnd = Date.now() + 10000 + Math.random() * 20000;
+}
+function blowUp() {
+  const hp = party.hp, id = hp.holder;
+  hp.lives[id] = Math.max(0, hp.lives[id] - 1);
+  hp.popped = { id, at: Date.now() }; hp.last = null;
+  const a = alive(hp);
+  if (a.length <= 1) { hp.on = false; hp.winner = a[0] || id; clearInterval(hpHost.timer); }
+  else newFuse(hp.lives[id] > 0 ? id : nextAlive(hp, id));
+  sendPotato();
+}
+// someone left: drop them, pass on their potato, maybe end the game
+function potatoFix() {
+  const hp = party.hp, here = new Set(party.members.map(m => m.id));
+  hp.order.forEach(id => { if (!here.has(id)) hp.lives[id] = 0; });
+  const a = alive(hp);
+  if (a.length <= 1) { hp.on = false; hp.winner = a[0] || null; clearInterval(hpHost.timer); }
+  else if (!here.has(hp.holder)) hp.holder = nextAlive(hp, hp.holder) || a[0];
+  party.conns.forEach(c => c.open && c.send({ t: 'hp', hp }));
+}
+function potatoAnswer(from, text) {
+  const hp = party.hp;
+  if (!party.host || !hp?.on || from !== hp.holder || hpHost.judging || !text.trim()) return;
+  hpHost.judging = true; hpHost.left = hpHost.fuseEnd - Date.now(); // the fuse waits while the judge thinks
+  hp.thinking = { id: from, a: text }; sendPotato();
+  const n = hp.n;
+  judge(hp.prompt, text).catch(() => ({ valid: false, answer: text, why: "the judge couldn't check that" })).then(r => {
+    hpHost.judging = false; hp.thinking = null;
+    if (!hp.on || hp.n !== n) return sendPotato();
+    const key = norm(r.answer || text), dupe = hp.used.some(u => norm(u) === key);
+    const ok = r.valid && !dupe;
+    hp.last = { id: from, a: r.answer || text, ok, why: dupe ? 'already said' : r.why || "doesn't fit" };
+    if (ok) { hp.used.push(r.answer || text); hp.holder = nextAlive(hp, from); hpHost.left = Math.max(8000, hpHost.left); }
+    hpHost.fuseEnd = Date.now() + hpHost.left;
+    sendPotato();
   });
 }
+function sendPotato() {
+  const hp = party.hp;
+  hp.names = Object.fromEntries(party.members.map(m => [m.id, m.name]));
+  hp.skins = Object.fromEntries(party.members.map(m => [m.id, m.skin]));
+  party.conns.forEach(c => c.open && c.send({ t: 'hp', hp }));
+  gotPotato(hp, true);
+}
+let popSeen = 0;
+function gotPotato(h, mine) {
+  if (!h || typeof h !== 'object' || !Array.isArray(h.order)) return;
+  const ids = h.order.slice(0, 8).map(String), str = (v, n) => String(v ?? '').slice(0, n);
+  const hp = mine ? h : {
+    on: !!h.on, order: ids, holder: str(h.holder, 40), prompt: str(h.prompt, 80), n: +h.n || 0, winner: h.winner ? str(h.winner, 40) : null,
+    lives: Object.fromEntries(ids.map(id => [id, Math.max(0, Math.min(LIVES, +h.lives?.[id] || 0))])),
+    names: Object.fromEntries(ids.map(id => [id, cleanName(h.names?.[id])])), skins: Object.fromEntries(ids.map(id => [id, okSkin(h.skins?.[id])])),
+    used: Array.isArray(h.used) ? h.used.slice(-60).map(u => str(u, 40)) : [],
+    last: h.last ? { id: str(h.last.id, 40), a: str(h.last.a, 40), ok: !!h.last.ok, why: str(h.last.why, 60) } : null,
+    thinking: h.thinking ? { id: str(h.thinking.id, 40), a: str(h.thinking.a, 40) } : null,
+    popped: h.popped ? { id: str(h.popped.id, 40), at: +h.popped.at || 0 } : null,
+  };
+  const wasOn = party.hp?.on;
+  party.hp = hp;
+  if (hp.on && !wasOn) { $('#opening').hidden = true; if ($('#play').hidden && $('#end').hidden) openTab('party'); }
+  if (hp.popped && hp.popped.at !== popSeen) {
+    popSeen = hp.popped.at;
+    const el = $('#potato'); el.classList.remove('boom'); void el.offsetWidth; el.classList.add('boom');
+    toast(hp.popped.id === party.me ? 'BOOM! The potato blew up on you.' : `BOOM! It blew up on ${hp.names[hp.popped.id] || 'someone'}.`);
+    if (hp.popped.id === party.me) world.shake = 3;
+  }
+  renderParty();
+}
+function renderPotato() {
+  const hp = party.hp, el = $('#potato');
+  el.hidden = !hp || !party.peer;
+  if (el.hidden) return;
+  const name = id => esc(hp.names?.[id] || 'Groundhog'), mine = hp.on && hp.holder === party.me && !hp.thinking;
+  $('#hp-head').textContent = hp.on ? `Hot potato · ${alive(hp).length} left` : 'Hot potato · game over';
+  $('#hp-prompt').textContent = hp.on ? hp.prompt : hp.winner ? `${hp.names?.[hp.winner] || 'Someone'} wins!` : 'Game over';
+  $('#hp-ring').innerHTML = hp.order.map(id => `<li class="${id === hp.holder && hp.on ? 'hot' : ''}${hp.lives[id] ? '' : ' out'}">`
+    + `<canvas data-c="${hp.skins?.[id] || 'groundhog'}"></canvas><span>${name(id)}${id === party.me ? ' <small>you</small>' : ''}</span>`
+    + `<b>${'<i class="life"></i>'.repeat(hp.lives[id] || 0) || 'out'}</b>${id === hp.holder && hp.on ? '<i class="spud" title="Has the potato"></i>' : ''}</li>`).join('');
+  document.querySelectorAll('#hp-ring canvas').forEach(c => paintCostume(c, c.dataset.c));
+  $('#hp-form').hidden = !hp.on;
+  const inp = $('#hp-in'), was = inp.disabled;
+  inp.disabled = $('#hp-form button').disabled = !mine;
+  inp.placeholder = mine ? 'Name one and pass it, fast!' : hp.on ? `${hp.names?.[hp.holder] || 'Someone'} has the potato...` : '';
+  if (mine && was) { inp.value = ''; inp.focus(); }
+  $('#hp-msg').innerHTML = hp.thinking ? `${name(hp.thinking.id)} says <b>${esc(hp.thinking.a)}</b>... judging`
+    : hp.last ? `${name(hp.last.id)}: <b>${esc(hp.last.a)}</b> ${hp.last.ok ? 'counts! Potato passed.' : `doesn't count (${esc(hp.last.why)}).`}`
+    : hp.popped && hp.on ? `New prompt. ${name(hp.holder)} starts.` : '';
+  $('#hp-used').textContent = hp.on && hp.used.length ? `Already said: ${hp.used.join(', ')}` : '';
+  $('#potato').classList.toggle('mine', mine);
+}
+$('#hp-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const a = $('#hp-in').value.trim(); if (!a || !party.hp?.on) return;
+  $('#hp-in').disabled = true;
+  if (party.host) potatoAnswer(party.me, a.slice(0, 40)); else party.hostConn?.open && party.hostConn.send({ t: 'hpa', a: a.slice(0, 40) });
+});
+
+// ---------- pokes: tap a friend's groundhog and they feel it (and everyone sees it) ----------
+let pokeAt = 0;
+world.onPokeMate = id => {
+  if (!party.peer || Date.now() - pokeAt < 250) return; pokeAt = Date.now();
+  if (party.host) relayPoke(party.me, id); else party.hostConn?.open && party.hostConn.send({ t: 'poke', to: id });
+};
+function relayPoke(from, to) {
+  if (!party.members.some(m => m.id === to)) return;
+  party.conns.forEach(c => c.open && c.send({ t: 'poked', from, to }));
+  gotPoke(from, to);
+}
+function gotPoke(from, to) {
+  if (to === party.me) { poke(); toast(`${party.members.find(m => m.id === from)?.name || 'Someone'} poked you!`); }
+  else pokeMate(to);
+}
+
 // ---------- layout: on wide screens the groundhog digs in the middle of the space right of the card ----------
 function layoutLane() {
   if (innerWidth < 900) { world.lane = null; return; }
@@ -1104,7 +1185,6 @@ function renderBoard() {
   renderMap();
   const html = sorted().map((m, i) => `<li class="${m.id === party.me ? 'me' : ''}"><span>${i + 1}. ${esc(m.name)}</span><b>${m.total.toLocaleString()} m</b><small>${m.done ? 'done' : `${m.n}/${qs?.length || PER_DAY}`}</small></li>`).join('');
   $('#party-board').innerHTML = $('#party-results').innerHTML = html;
-  renderRace();
 }
 // in a party, the menus stand on the snow so you can see your squad around you
 function toSurface() {
@@ -1128,10 +1208,14 @@ function renderParty() {
   $('#party-lock').textContent = party.locked ? 'Unlock the party' : 'Lock the party (no new joins)';
   const d = DIFFS[party.diff];
   $('#party-style').value = party.style; $('#party-style').disabled = !lead;
-  $('#party-start').textContent = party.style !== 'race' ? `Start the party dig (${d.name}, ${d.time}s)`
-    : party.over || !party.round ? 'Start the burrow race' : `Start round ${party.round + 1} of ${RACE_ROUNDS}${party.scored ? '' : ' (skips anyone still digging)'}`;
-  renderRace();
-  $('#party-wait').hidden = lead;
+  const potato = party.style === 'potato';
+  $('#party-start').textContent = potato ? 'Start hot potato' : `Start the party dig (${d.name}, ${d.time}s)`;
+  $('#party-start').hidden = !lead || !!party.hp?.on;
+  const playing = !!party.hp?.on; // mid-game: just the game, no lobby clutter
+  $('#party-pick').parentElement.parentElement.hidden = potato || playing;
+  $('#party-style').parentElement.hidden = $('#party-members').hidden = playing;
+  renderPotato();
+  $('#party-wait').hidden = lead || playing;
   $('#party-wait').textContent = `Waiting for ${party.members.find(m => m.id === party.leader)?.name || 'the leader'} (leader) to start...`;
   world.crew = party.members.filter(m => m.id !== party.me).slice(0, 6).map(m => ({ id: m.id, skin: m.skin, name: m.name, color: mateColor(m.id) }));
   renderBoard();

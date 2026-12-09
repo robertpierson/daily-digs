@@ -429,10 +429,33 @@ function drawGroundhog(gx, gy, digging) {
   world.hog = { x, y, w, h };
 }
 
-// tap the groundhog to boop it
+// a friend's groundhog: does its costume's poke animation when someone pokes it, with its emotes floating up
+world.mateBoop = {}; world.mateHits = []; world.mateHitsNext = [];
+function drawMate(c, img, cx, feet) {
+  const st = world.mateBoop[c.id], w = img.width, h = img.height;
+  if (st) { st.b = Math.max(0, st.b - world.dt * 1.1); st.emotes = st.emotes.filter(m => (m.age += world.dt) < 1.4); }
+  const [anim, emote] = POKES[c.skin] || POKES.groundhog, a = st?.b > 0 ? ANIMS[anim](1 - st.b) : {};
+  ctx.save(); ctx.translate(cx + Math.round(a.dx || 0), feet + Math.round(a.dy || 0));
+  if (a.rot) { ctx.translate(0, -h / 2); ctx.rotate(a.rot); ctx.translate(0, h / 2); }
+  ctx.scale(a.sx ?? 1, a.sy ?? 1); ctx.drawImage(img, -(w >> 1), -h); ctx.restore();
+  const e = IMG[emote] || IMG.heart;
+  for (const m of st?.emotes || []) {
+    ctx.globalAlpha = m.age > 1 ? (1.4 - m.age) / 0.4 : 1;
+    ctx.drawImage(e, cx - (e.width >> 1) + m.dx + Math.round(Math.sin(m.age * 6 + m.ph) * 2), feet - h - 8 - Math.round(m.age * 26));
+  }
+  ctx.globalAlpha = 1;
+  world.mateHitsNext.push({ id: c.id, x: cx - (w >> 1), y: feet - h, w, h });
+}
+function pokeMate(id) {
+  const st = world.mateBoop[id] ||= { b: 0, emotes: [] };
+  st.b = 1; if (st.emotes.length < 24) st.emotes.push({ age: 0, dx: Math.round((Math.random() - 0.5) * 12), ph: Math.random() * 6 });
+}
+// tap the groundhog to boop it; tap a friend's to poke them
 cv.addEventListener('pointerdown', e => {
-  const h = world.hog, ax = e.clientX / S, ay = e.clientY / S + Math.round(world.cam);
-  if (h && ax >= h.x - 3 && ax <= h.x + h.w + 3 && ay >= h.y - 3 && ay <= h.y + h.h + 3) poke();
+  const ax = e.clientX / S, ay = e.clientY / S + Math.round(world.cam), hit = r => r && ax >= r.x - 3 && ax <= r.x + r.w + 3 && ay >= r.y - 3 && ay <= r.y + r.h + 3;
+  if (hit(world.hog)) return poke();
+  const mate = world.mateHits.find(hit);
+  if (mate) { pokeMate(mate.id); world.onPokeMate?.(mate.id); }
 });
 function poke() {
   world.boop = 1;
@@ -533,7 +556,7 @@ function frame(now) {
     const side = i % 2 ? 1 : -1, cx = gx + side * (30 + (i >> 1) * 26);
     const hop = Math.sin(world.t * 3 + i * 1.7) > 0.8 ? 1 : 0, y = SURFACE - 1 - img.height - hop;
     standing(cx, img.width, hop);
-    ctx.drawImage(img, cx - (img.width >> 1), y);
+    drawMate(c, img, cx, SURFACE - 1 - hop);
     const hp = (world.t + i * 1.9) % 6; // now and then a little heart floats up from a friend
     if (hp < 1.2) { ctx.globalAlpha = hp > 0.8 ? (1.2 - hp) / 0.4 : 1; ctx.drawImage(IMG.heart, cx - side * 12 - (IMG.heart.width >> 1) + Math.round(Math.sin(hp * 6) * 2), y - 6 - Math.round(hp * 18)); ctx.globalAlpha = 1; }
     tag(c, cx, y - top);
@@ -543,10 +566,11 @@ function frame(now) {
     const fx = Math.round(pathX(f.shown) + f.off), fy = hy(f.shown), img = skinImgs(f.skin), busy = f.shown < f.m - 1;
     if (fy < top - 40 || fy > bot + 40) continue; // off screen
     const fr = busy ? (Math.floor(world.t * 10 + f.off) % 2 ? img.digA : img.digB) : (world.t + f.off * 0.05) % 4 > 3.85 ? img.sitBlink : img.sit;
-    ctx.drawImage(fr, fx - (fr.width >> 1), fy + 10 - fr.height);
+    drawMate(f, fr, fx, fy + 10);
     tag(f, fx, fy + 10 - fr.height - top);
   }
   drawGroundhog(gx, gy, digging);
+  world.mateHits = world.mateHitsNext; world.mateHitsNext = [];
   for (const p of world.particles) {
     const x = Math.round(p.x + (p.rel ? gx : 0)), y = Math.round(p.y + (p.rel ? gy : 0));
     rect('#120a05', x + 1, y + 1, p.s || 1, p.s || 1); // tiny shadow so clods read on any layer
