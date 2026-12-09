@@ -353,23 +353,69 @@ select { font: inherit; font-size: 17px; color: var(--ink); background: var(--wo
   33% { box-shadow: 12px 0 0 var(--gold), 24px 0 0 #8d5a37; background: #8d5a37; }
   66% { box-shadow: 12px 0 0 #8d5a37, 24px 0 0 var(--gold); background: #8d5a37; } }
 @media (prefers-reduced-motion: reduce) { #party-status.busy::before { animation: none !important; } }
-/* hot potato */
-#potato { margin: 8px 0 14px; padding: 10px; background: rgba(0, 0, 0, 0.25); box-shadow: inset 0 0 0 2px #1a0f08; }
-.hp-prompt { font-weight: 800; font-size: 21px; margin: 4px 0 8px; }
-#hp-ring li { position: relative; }
-#hp-ring li.hot { box-shadow: inset 3px 0 0 #ff9f43, 0 0 0 2px #ff9f43; }
-#hp-ring li.out { opacity: 0.4; }
-#hp-ring b { font-size: 12px; color: var(--muted); display: flex; gap: 3px; }
-#hp-ring .life { width: 8px; height: 8px; background: #ff5a6a; box-shadow: 0 0 0 1px #1a0f08; display: inline-block; }
-/* the potato: a lumpy pixel spud that jiggles in whoever's hands it's in */
-.spud { position: absolute; right: -6px; top: -6px; width: 16px; height: 12px; background: #c8964f; border-radius: 40% 50% 45% 55%;
-  box-shadow: inset -2px -2px 0 #8d5a37, inset 2px 1px 0 #e3b873, 0 0 0 1px #1a0f08; animation: spud 0.3s steps(2) infinite; }
-@keyframes spud { 50% { transform: translate(1px, -1px) rotate(8deg); } }
-#hp-in { text-transform: none; letter-spacing: 0; }
-#potato.mine { box-shadow: inset 0 0 0 2px #ff9f43; }
-#potato.boom { animation: boom 0.5s steps(4); }
-@keyframes boom { 0%, 50% { background: rgba(255, 140, 60, 0.55); transform: translateX(-3px); } 25%, 75% { transform: translateX(3px); } }
-@media (prefers-reduced-motion: reduce) { .spud, #potato.boom { animation: none !important; } }
+/* Shadow Dodge: full screen. Sky with the prompt (the clouds thin out as the hidden clock runs), burrows in the snow, input in the dirt */
+#shadow { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; color: var(--ink); overflow: hidden; background: #3f2716;
+  --sky: #6f7f99; }
+#shadow[data-heat="1"] { --sky: #8597b4; } #shadow[data-heat="2"] { --sky: #a3b8d6; } #shadow[data-heat="3"] { --sky: #bcd3ef; }
+.sh-top { position: relative; z-index: 1; display: flex; gap: 14px; align-items: center; padding: 12px 16px; background: rgba(28, 17, 10, 0.8); }
+.sh-top b { font-family: 'Pixelify Sans', monospace; font-size: 20px; color: var(--gold); }
+.sh-top span { flex: 1; color: var(--muted); }
+.sh-mid { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 12px;
+  background: var(--sky); transition: background 1.2s steps(6); }
+.sh-sky { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.sh-sun { position: absolute; left: 50%; top: 8%; width: 90px; height: 90px; margin-left: -45px; background: #ffe08a;
+  box-shadow: 0 0 0 8px rgba(255, 224, 138, 0.35), 0 0 60px 20px rgba(255, 224, 138, 0.5); opacity: 0.25; transition: opacity 0.6s steps(3); }
+.sh-cloud { position: absolute; top: 4%; height: 70px; background: #e8ecf2; box-shadow: 0 6px 0 #c3cad6, inset 0 -6px 0 #d3d9e3; transition: transform 1.2s steps(6), opacity 1.2s steps(6); }
+.sh-cloud.c1 { left: calc(50% - 170px); width: 200px; } .sh-cloud.c2 { left: calc(50% - 20px); width: 190px; top: 12%; } .sh-cloud.c3 { left: calc(50% - 110px); width: 210px; top: 20%; height: 50px; }
+#shadow[data-heat="1"] .sh-sun { opacity: 0.45; } #shadow[data-heat="2"] .sh-sun { opacity: 0.7; } #shadow[data-heat="3"] .sh-sun { opacity: 0.9; }
+#shadow[data-heat="1"] .c1 { transform: translateX(-50px); } #shadow[data-heat="1"] .c2 { transform: translateX(40px); }
+#shadow[data-heat="2"] .c1 { transform: translateX(-110px); } #shadow[data-heat="2"] .c2 { transform: translateX(100px); } #shadow[data-heat="2"] .c3 { transform: translateX(-60px); opacity: 0.7; }
+#shadow[data-heat="3"] .c1 { transform: translateX(-160px); opacity: 0.8; } #shadow[data-heat="3"] .c2 { transform: translateX(150px); opacity: 0.8; } #shadow[data-heat="3"] .c3 { transform: translateX(-140px); opacity: 0.3; }
+#shadow.sunburst .sh-sun { animation: sunburst 1.4s steps(7); }
+#shadow.sunburst::after { content: ''; position: absolute; inset: 0; background: #fff6d0; pointer-events: none; animation: flash 0.7s steps(4) forwards; }
+@keyframes sunburst { 0% { opacity: 1; transform: scale(1); } 40% { opacity: 1; transform: scale(2.2); } 100% { opacity: 0.25; transform: scale(1); } }
+@keyframes flash { from { opacity: 0.85; } to { opacity: 0; } }
+#sh-prompt { position: relative; margin: 60px 0 8px; padding: 10px 22px; font: 800 clamp(24px, 5vw, 40px)/1.15 'Nunito', system-ui, sans-serif; text-align: center;
+  color: #2a1a0c; background: #fff4e0; box-shadow: 0 5px 0 #a8701a, 0 0 0 3px #2a1a0c; }
+#sh-turn { position: relative; margin: 6px 0 0; padding: 4px 12px; font-weight: 800; color: #2a1a0c; background: rgba(255, 244, 224, 0.9); }
+#shadow.mine #sh-turn { background: var(--gold); animation: urge 0.6s steps(2) infinite alternate; }
+@keyframes urge { to { transform: scale(1.06); } }
+/* the snow: each groundhog hides in its own hole and pops up when it's its turn */
+#sh-burrows { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 4px 26px; margin: 0; padding: 0 12px 10px;
+  background: linear-gradient(transparent 0 calc(100% - 62px), #f3f6fb calc(100% - 62px) calc(100% - 50px), #e1e8f2 calc(100% - 50px) calc(100% - 8px), #6b4428 calc(100% - 8px));
+  background-color: var(--sky); transition: background-color 1.2s steps(6); }
+.burrow { display: grid; justify-items: center; width: 112px; cursor: pointer; }
+.burrow .hole { position: relative; width: 110px; height: 104px; overflow: hidden; }
+.burrow .hole::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 16px; background: #1c110a;
+  box-shadow: 0 -5px 0 #6b4428, -6px -2px 0 #6b4428, 6px -2px 0 #6b4428; }
+.burrow canvas { position: absolute; left: 50%; bottom: -74px; width: 84px; margin-left: -42px; image-rendering: pixelated; transition: bottom 0.18s steps(3); }
+.burrow.up canvas { bottom: 6px; }
+.burrow:not(.up):not(.out) canvas { bottom: -52px; } /* waiting: ears and eyes peek out */
+.burrow.up .hole { animation: bob 0.5s steps(2) infinite alternate; }
+@keyframes bob { to { transform: translateY(-3px); } }
+.burrow.shadowed .hole::before { content: ''; position: absolute; left: 50%; bottom: 10px; width: 80px; height: 10px; margin-left: 6px; background: rgba(20, 30, 50, 0.5); transform: skewX(-45deg); }
+.burrow.shadowed canvas { animation: shock 0.25s steps(2) 4; }
+@keyframes shock { 50% { transform: translateX(-3px) rotate(-6deg); } }
+.burrow.poked canvas { animation: shock 0.2s steps(2) 2; }
+.sh-name { margin-top: 4px; padding: 1px 8px; font-weight: 800; font-size: 14px; color: #2a1a0c; background: rgba(255, 255, 255, 0.75); max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-name small { color: #a8701a; }
+.sh-lives { display: flex; gap: 3px; font-size: 12px; color: #5c3b22; min-height: 11px; margin-top: 3px; }
+.burrow.out { opacity: 0.35; cursor: default; }
+.life { width: 9px; height: 9px; background: #ff5a6a; box-shadow: 0 0 0 1px #1a0f08; display: inline-block; }
+.sh-bottom { position: relative; width: 100%; max-width: 560px; margin: 0 auto; padding: 14px 16px 22px; }
+#sh-form { display: flex; gap: 8px; }
+#sh-form .btn { width: auto; margin: 0; }
+#sh-in { font-size: 22px; }
+#shadow.mine #sh-in { box-shadow: inset 0 0 0 3px var(--gold); }
+#sh-msg { min-height: 24px; margin: 10px 0 6px; font-weight: 700; }
+#sh-msg.good b { color: #9be37a; } #sh-msg.bad b { color: var(--bad); }
+#sh-used { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; }
+#sh-used span { padding: 2px 8px; font-size: 13px; background: rgba(0, 0, 0, 0.35); color: var(--muted); }
+#sh-over .btn { margin-top: 10px; }
+@media (max-height: 640px) { .sh-sky { display: none; } #sh-prompt { margin-top: 8px; } }
+@media (prefers-reduced-motion: reduce) { #shadow *, #shadow::after { animation: none !important; transition: none !important; } }
 
 /* the account button and codes in a plain font: pixel letters are hard to read small */
 #acct-btn { font: 800 15px 'Nunito', system-ui, sans-serif; }
+
+.toast { z-index: 60; }

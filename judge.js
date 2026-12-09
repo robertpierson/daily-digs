@@ -75,11 +75,12 @@ const HOST = {
 // like a real survey. Home PC only (a browser model is too slow for a list). Same prompt, same list for everyone.
 const TOP = {
   system: `You run a survey for a word game. For the prompt, list the 20 answers people give most often, most popular first.
-Plain short answers (one or two words), lowercase, no duplicates. Reply with JSON only: {"answers": ["...", "..."]}`,
+Each answer is one specific thing, named the way people say it ("corn dog", not "corn"; "keys", not "items").
+Picture 100 ordinary people answering out loud. Lowercase, no duplicates. Reply with JSON only: {"answers": ["...", "..."]}`,
   schema: { type: 'object', properties: { answers: { type: 'array', items: { type: 'string', maxLength: 30 }, maxItems: 20 } }, required: ['answers'] },
   maxTokens: 220,
 };
-const TOP_KEY = 'daily-digs:top2';
+const TOP_KEY = 'daily-digs:top3';
 // Endless burrow: the home PC invents fresh prompts, so nobody gets the same run as their friends
 const INVENT = {
   system: `You write prompts for a word game where players try to name an answer few other people would think of.
@@ -113,10 +114,11 @@ function topList(q) {
   }).catch(() => null).finally(() => { delete topWait[q]; }));
 }
 // "rhino" or "rhinoceros", "goat" or "goats", "helmet" or "viking helmet"
-const sameAnswer = (item, words) => { const bare = w => norm(w).replace(/e?s$/, ''); return words.some(w => w && (bare(item) === bare(w) || bare(item.split(' ').pop()) === bare(w))); };
+// "hotdog" is "hot dog"
+const sameAnswer = (item, words) => { const bare = w => norm(w).replace(/ /g, '').replace(/e?s$/, ''); return words.some(w => w && (bare(item) === bare(w) || bare(item.split(' ').pop()) === bare(w))); };
 
 // bump JUDGE_KEY whenever judging changes, so old verdicts (e.g. made-up words let through) are dropped
-const JUDGE_KEY = 'daily-digs:judge8';
+const JUDGE_KEY = 'daily-digs:judge10';
 try { Object.keys(localStorage).filter(k => k.startsWith('daily-digs:judge') && k !== JUDGE_KEY && k !== 'daily-digs:judge-ready').forEach(k => localStorage.removeItem(k)); } catch {}
 const judgeCache = (() => { try { return JSON.parse(localStorage.getItem(JUDGE_KEY)) || {}; } catch { return {}; } })();
 const saveJudgeCache = () => { try { localStorage.setItem(JUDGE_KEY, JSON.stringify(judgeCache)); } catch {} };
@@ -308,14 +310,17 @@ async function judge(q, typed) {
   const top = topList(q), fam = familiarity(typed);
   const rate = b ? b.ask(RATE, `Prompt: "${q}"\nAnswer: ${typed}`).catch(() => ({})) : Promise.resolve({}); // runs during lookup
   let answer = typed.toLowerCase(), ref = await lookup(typed), fixed = false;
+  // before any typo fix ("big ball" is not "big bill"): "lotus fruit" tries "lotus", then Wikipedia's best page, then the last word
+  if (ref.found === false && /\s/.test(typed)) {
+    const h = headNoun(q), short = h && typed.replace(new RegExp(`\\b${h}(e?s)?\\b`, 'i'), ' ').replace(/\s+/g, ' ').trim();
+    for (const hit of short && short !== typed ? [short] : [await phraseHit(typed), typed.split(/\s+/).pop()]) {
+      const r2 = hit ? await lookup(hit) : { found: false };
+      if (r2.found) { ref = r2; break; }
+    }
+  }
   if (ref.found === false) {
     const fix = await suggest(typed, word);
     if (fix) { const r2 = await lookup(fix); if (r2.found) { ref = r2; answer = fix.toLowerCase(); fixed = true; } }
-  }
-  if (ref.found === false && /\s/.test(typed)) { // "lotus fruit": try "lotus", then Wikipedia's best page for the phrase
-    const h = headNoun(q), short = h && typed.replace(new RegExp(`\\b${h}(e?s)?\\b`, 'i'), ' ').replace(/\s+/g, ' ').trim();
-    const hit = short && short !== typed ? short : await phraseHit(typed), r2 = hit ? await lookup(hit) : { found: false };
-    if (r2.found) ref = r2;
   }
   if (ref.found === false) return { valid: false, answer, why: 'not a real word' }; // made up: no AI needed
   if (ref.found && !word && closeEnough(typed, ref.title)) answer = ref.title.toLowerCase();
@@ -349,16 +354,22 @@ async function judge(q, typed) {
   if (!valid && b && !offline && /^something\b/i.test(ask))
     valid = (await b.ask(HOST, `Prompt: "${q}"\nAnswer: ${answer}\nDoes it fit?`).catch(() => ({}))).fits === 'yes';
   const what = valid ? said || (word ? '' : (ref.desc || '').split(/[,;]/)[0].slice(0, 60)) : '';
-  const aiIdx = rated.rarity ? Math.max(0, RARITIES.indexOf(rated.rarity)) : null;
-  const f = fixed ? await familiarity(answer) : await fam, famIdx = f ? familiarIdx(f) : null;
-  const viewIdx = word || ref.views == null ? null : blendRarity(null, ref.views);
+  // a survey counts "red ball" and "school globe" as ball and globe: a describing word in front doesn't make it rarer.
+  // A thing with its own Wikipedia article ("snow globe") is its own answer
+  const t = norm(answer), rt = ref.found ? norm(ref.title || '') : '';
+  const own = rt === t && !/\(dictionary\):/.test(ref.note || '');
+  const plain = word || !/\s/.test(t) || own ? answer : rt && rt !== t && t.includes(rt) ? rt : t.split(' ').pop();
+  const pref = plain === answer || norm(plain) === rt ? ref : await lookup(plain);
+  const aiIdx = rated.rarity && plain === answer ? Math.max(0, RARITIES.indexOf(rated.rarity)) : null; // the AI rated the whole phrase
+  const f = plain !== answer || fixed ? await familiarity(plain) : await fam, famIdx = f ? familiarIdx(f) : null;
+  const viewIdx = word || pref.views == null ? null : blendRarity(null, pref.views);
   // three signals, like a survey would see them: the AI's guess, how famous the thing is, how often the word turns up.
   // The middle one wins, so one odd signal (a viral Wikipedia page, a rare spelling) can't swing it
   const sig = (word && famIdx != null ? [famIdx] : [aiIdx, viewIdx, famIdx]).filter(x => x != null).sort((a, b) => a - b);
   let rIdx = sig.length ? sig[(sig.length - 1) >> 1] : 3;
   const list = valid && await top;
   if (list) { // in the survey: top 3 very common, next 5 common, the rest uncommon. Not in it: at least uncommon
-    const i = list.findIndex(x => sameAnswer(x, [answer, typed, answer.replace(/ \(.*\)$/, '')]));
+    const i = list.findIndex(x => sameAnswer(x, [answer, typed, answer.replace(/ \(.*\)$/, ''), plain]));
     rIdx = i < 0 ? Math.max(2, rIdx) : i < 3 ? 0 : i < 8 ? 1 : 2;
   }
   const r = { valid, answer: answer.replace(/ \(.*\)$/, ''), what, rarity: RARITIES[rIdx] };

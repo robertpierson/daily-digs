@@ -30,6 +30,23 @@
     <div class="depth"><b id="depth">0</b> m<small id="layer">The Surface</small></div>
   </header>
 
+  <!-- Shadow Dodge: the party game gets the whole screen -->
+  <div id="shadow" hidden>
+    <div class="sh-top"><b>Shadow Dodge</b><span id="sh-head"></span><button type="button" class="linkbtn" id="sh-leave">Leave</button></div>
+    <div class="sh-mid">
+      <div class="sh-sky" aria-hidden="true"><i class="sh-sun"></i><i class="sh-cloud c1"></i><i class="sh-cloud c2"></i><i class="sh-cloud c3"></i></div>
+      <h2 id="sh-prompt"></h2>
+      <p id="sh-turn" aria-live="polite"></p>
+    </div>
+    <ul id="sh-burrows"></ul>
+    <div class="sh-bottom">
+      <form id="sh-form"><input id="sh-in" maxlength="40" autocomplete="off" aria-label="Your answer"><button class="btn primary" type="submit">Duck!</button></form>
+      <p id="sh-msg" aria-live="polite"></p>
+      <p id="sh-used"></p>
+      <div id="sh-over" hidden><button class="btn primary" type="button" id="sh-again">Play again</button><button class="btn ghost" type="button" id="sh-back">Back to the party</button></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <main>
@@ -106,22 +123,14 @@
     <section id="party" class="card" hidden>
       <div class="row"><h2>Party</h2><p class="coins" id="party-code"></p></div>
       <div id="party-out">
-        <p class="hints">Dig the same prompts as your friends at the same time. Deepest groundhog wins. Or play hot potato: name an answer to pass the potato before its hidden fuse blows.</p>
+        <p class="hints">Dig the same prompts as your friends at the same time. Deepest groundhog wins. Or play Shadow Dodge: when you're up, name an answer to duck back into your burrow before the sun comes out.</p>
         <label class="field">Your name <input id="party-name" maxlength="14" placeholder="Groundhog"></label>
         <button class="btn primary" id="party-create" type="button">Make a party</button>
         <form id="party-join" class="join"><input id="party-code-in" maxlength="4" placeholder="CODE" autocapitalize="characters" aria-label="Party code"><button class="btn ghost" type="submit">Join</button></form>
       </div>
       <div id="party-in" hidden>
-        <div id="potato" hidden>
-          <p class="qnum" id="hp-head"></p>
-          <h3 id="hp-prompt" class="hp-prompt"></h3>
-          <ul class="members" id="hp-ring"></ul>
-          <form id="hp-form" class="join"><input id="hp-in" maxlength="40" autocomplete="off" aria-label="Your answer"><button class="btn primary" type="submit">Pass</button></form>
-          <p class="hints" id="hp-msg" aria-live="polite"></p>
-          <p class="hints" id="hp-used"></p>
-        </div>
         <ul class="members" id="party-members"></ul>
-        <label class="field">Game <select id="party-style"><option value="dig">Party dig: one round, deepest wins</option><option value="potato">Hot potato: name one and pass it before it blows</option></select></label>
+        <label class="field">Game <select id="party-style"><option value="dig">Party dig: one round, deepest wins</option><option value="potato">Shadow Dodge: name one and duck before the sun comes out</option></select></label>
         <div class="duo"><label class="field">Prompts <select id="party-pick"></select></label><label class="field">Speed <select id="party-speed"></select></label></div>
         <button class="btn primary" id="party-start" type="button">Start the party dig</button>
         <p class="hints" id="party-wait">Waiting for the leader to start...</p>

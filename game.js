@@ -1006,31 +1006,37 @@ function startParty() {
 const sorted = () => [...party.members].sort((a, b) => b.total - a.total);
 const okStyle = k => (k === 'potato' ? 'potato' : 'dig');
 
-// ---------- hot potato: one prompt, one potato. Name an answer to pass it on before it blows ----------
-// The fuse is hidden: 10-30 s, shared by the whole party and still burning as the potato moves. Passing with under
-// 8 s left tops it back up to 8. When it blows, whoever holds it loses a life, and a new prompt and fuse start.
-// Answers can't repeat within a prompt. Last groundhog standing wins. The host runs the clock and judges every answer.
+// ---------- Shadow Dodge (hot potato, groundhog style): one prompt, one groundhog up out of its burrow ----------
+// Whoever is up names an answer to duck back down, and the next groundhog pops up. The clouds part on a hidden clock
+// (10-30 s, shared by the party, still running between turns; ducking with under 8 s left tops it back up to 8).
+// When the sun breaks through, whoever is up sees their shadow: one of their 2 lives gone, new prompt.
+// No repeats within a prompt. Last groundhog standing wins. The host runs the clock and judges every answer.
 const LIVES = 2, POTATO_PROMPTS = PROMPTS.filter(p => !/\bword\b/i.test(p));
-const hpHost = { fuseEnd: 0, left: 0, judging: false, timer: 0 };
+const hpHost = { fuseEnd: 0, total: 1, left: 0, judging: false, timer: 0 };
 const alive = hp => hp.order.filter(id => hp.lives[id] > 0);
 const nextAlive = (hp, id) => { const a = alive(hp); return a[(a.indexOf(id) + 1) % a.length] || a[0]; };
 function startPotato() {
-  if (!party.host || party.members.length < 2) return toast('Hot potato needs at least 2 players.');
+  if (!party.host || party.members.length < 2) return toast('Shadow Dodge needs at least 2 players.');
   const order = party.members.map(m => m.id);
-  party.hp = { on: true, order, lives: Object.fromEntries(order.map(id => [id, LIVES])), names: {}, used: [], last: null, popped: null, winner: null, n: 0 };
+  party.hp = { on: true, order, lives: Object.fromEntries(order.map(id => [id, LIVES])), names: {}, used: [], last: null, popped: null, winner: null, n: 0, heat: 0 };
   newFuse(order[(Math.random() * order.length) | 0]);
   clearInterval(hpHost.timer);
-  hpHost.timer = setInterval(() => { // the host's clock: blow up the potato when the hidden fuse runs out
-    if (!party.hp?.on || !party.host) return clearInterval(hpHost.timer);
-    if (!hpHost.judging && Date.now() >= hpHost.fuseEnd) blowUp();
+  hpHost.timer = setInterval(() => { // the host's clock: the sun comes out when the hidden clock runs out
+    const hp = party.hp;
+    if (!hp?.on || !party.host) return clearInterval(hpHost.timer);
+    if (hpHost.judging) return;
+    const left = hpHost.fuseEnd - Date.now();
+    if (left <= 0) return blowUp();
+    const heat = Math.min(3, Math.floor(4 * (1 - left / hpHost.total))); // the clouds thin out in steps
+    if (heat !== hp.heat) { hp.heat = heat; sendPotato(); }
   }, 200);
   sendPotato();
 }
 function newFuse(holder) {
   const hp = party.hp, avoid = new Set([hp.prompt]);
   let q; do q = POTATO_PROMPTS[(Math.random() * POTATO_PROMPTS.length) | 0]; while (avoid.has(q));
-  Object.assign(hp, { holder, prompt: q, used: [], n: hp.n + 1 });
-  hpHost.fuseEnd = Date.now() + 10000 + Math.random() * 20000;
+  Object.assign(hp, { holder, prompt: q, used: [], n: hp.n + 1, heat: 0 });
+  hpHost.total = 10000 + Math.random() * 20000; hpHost.fuseEnd = Date.now() + hpHost.total;
 }
 function blowUp() {
   const hp = party.hp, id = hp.holder;
@@ -1041,7 +1047,7 @@ function blowUp() {
   else newFuse(hp.lives[id] > 0 ? id : nextAlive(hp, id));
   sendPotato();
 }
-// someone left: drop them, pass on their potato, maybe end the game
+// someone left: drop them, the next groundhog pops up, maybe end the game
 function potatoFix() {
   const hp = party.hp, here = new Set(party.members.map(m => m.id));
   hp.order.forEach(id => { if (!here.has(id)) hp.lives[id] = 0; });
@@ -1053,7 +1059,7 @@ function potatoFix() {
 function potatoAnswer(from, text) {
   const hp = party.hp;
   if (!party.host || !hp?.on || from !== hp.holder || hpHost.judging || !text.trim()) return;
-  hpHost.judging = true; hpHost.left = hpHost.fuseEnd - Date.now(); // the fuse waits while the judge thinks
+  hpHost.judging = true; hpHost.left = hpHost.fuseEnd - Date.now(); // the clock waits while the judge thinks
   hp.thinking = { id: from, a: text }; sendPotato();
   const n = hp.n;
   judge(hp.prompt, text).catch(() => ({ valid: false, answer: text, why: "the judge couldn't check that" })).then(r => {
@@ -1074,12 +1080,13 @@ function sendPotato() {
   party.conns.forEach(c => c.open && c.send({ t: 'hp', hp }));
   gotPotato(hp, true);
 }
-let popSeen = 0;
+let popSeen = 0, shDone = 0; // shDone: the n of a finished game this player closed
 function gotPotato(h, mine) {
   if (!h || typeof h !== 'object' || !Array.isArray(h.order)) return;
   const ids = h.order.slice(0, 8).map(String), str = (v, n) => String(v ?? '').slice(0, n);
   const hp = mine ? h : {
     on: !!h.on, order: ids, holder: str(h.holder, 40), prompt: str(h.prompt, 80), n: +h.n || 0, winner: h.winner ? str(h.winner, 40) : null,
+    heat: Math.max(0, Math.min(3, +h.heat || 0)),
     lives: Object.fromEntries(ids.map(id => [id, Math.max(0, Math.min(LIVES, +h.lives?.[id] || 0))])),
     names: Object.fromEntries(ids.map(id => [id, cleanName(h.names?.[id])])), skins: Object.fromEntries(ids.map(id => [id, okSkin(h.skins?.[id])])),
     used: Array.isArray(h.used) ? h.used.slice(-60).map(u => str(u, 40)) : [],
@@ -1089,43 +1096,73 @@ function gotPotato(h, mine) {
   };
   const wasOn = party.hp?.on;
   party.hp = hp;
-  if (hp.on && !wasOn) { $('#opening').hidden = true; if ($('#play').hidden && $('#end').hidden) openTab('party'); }
+  if (hp.on && !wasOn) { $('#opening').hidden = true; shDone = 0; shBuilt = ''; }
   if (hp.popped && hp.popped.at !== popSeen) {
     popSeen = hp.popped.at;
-    const el = $('#potato'); el.classList.remove('boom'); void el.offsetWidth; el.classList.add('boom');
-    toast(hp.popped.id === party.me ? 'BOOM! The potato blew up on you.' : `BOOM! It blew up on ${hp.names[hp.popped.id] || 'someone'}.`);
+    const el = $('#shadow'); el.classList.remove('sunburst'); void el.offsetWidth; el.classList.add('sunburst');
+    shShadow = { id: hp.popped.id, until: Date.now() + 1600 };
     if (hp.popped.id === party.me) world.shake = 3;
   }
   renderParty();
 }
+let shBuilt = '', shShadow = null;
 function renderPotato() {
-  const hp = party.hp, el = $('#potato');
-  el.hidden = !hp || !party.peer;
+  const hp = party.hp, el = $('#shadow');
+  el.hidden = !hp || !party.peer || shDone === hp.n + 1;
   if (el.hidden) return;
-  const name = id => esc(hp.names?.[id] || 'Groundhog'), mine = hp.on && hp.holder === party.me && !hp.thinking;
-  $('#hp-head').textContent = hp.on ? `Hot potato · ${alive(hp).length} left` : 'Hot potato · game over';
-  $('#hp-prompt').textContent = hp.on ? hp.prompt : hp.winner ? `${hp.names?.[hp.winner] || 'Someone'} wins!` : 'Game over';
-  $('#hp-ring').innerHTML = hp.order.map(id => `<li class="${id === hp.holder && hp.on ? 'hot' : ''}${hp.lives[id] ? '' : ' out'}">`
-    + `<canvas data-c="${hp.skins?.[id] || 'groundhog'}"></canvas><span>${name(id)}${id === party.me ? ' <small>you</small>' : ''}</span>`
-    + `<b>${'<i class="life"></i>'.repeat(hp.lives[id] || 0) || 'out'}</b>${id === hp.holder && hp.on ? '<i class="spud" title="Has the potato"></i>' : ''}</li>`).join('');
-  document.querySelectorAll('#hp-ring canvas').forEach(c => paintCostume(c, c.dataset.c));
-  $('#hp-form').hidden = !hp.on;
-  const inp = $('#hp-in'), was = inp.disabled;
-  inp.disabled = $('#hp-form button').disabled = !mine;
-  inp.placeholder = mine ? 'Name one and pass it, fast!' : hp.on ? `${hp.names?.[hp.holder] || 'Someone'} has the potato...` : '';
+  const name = id => esc(hp.names?.[id] || 'Groundhog'), up = hp.on ? hp.holder : null, mine = hp.on && up === party.me && !hp.thinking;
+  el.dataset.heat = hp.on ? hp.heat || 0 : 3;
+  el.classList.toggle('mine', mine);
+  $('#sh-head').textContent = hp.on ? `${alive(hp).length} groundhogs left` : 'Game over';
+  // burrows: build once per game, then just flip classes so the pop-up animation plays
+  if (shBuilt !== hp.order.join()) {
+    shBuilt = hp.order.join();
+    $('#sh-burrows').innerHTML = hp.order.map(id => `<li class="burrow" data-id="${esc(id)}"><div class="hole"><canvas data-c="${hp.skins?.[id] || 'groundhog'}"></canvas></div>`
+      + `<span class="sh-name">${name(id)}${id === party.me ? ' <small>(you)</small>' : ''}</span><b class="sh-lives"></b></li>`).join('');
+    $('#sh-burrows').querySelectorAll('canvas').forEach(c => paintCostume(c, c.dataset.c));
+  }
+  const shadowed = shShadow && Date.now() < shShadow.until ? shShadow.id : null;
+  $('#sh-burrows').querySelectorAll('.burrow').forEach(b => {
+    const id = b.dataset.id;
+    b.classList.toggle('up', id === up || id === shadowed || (!hp.on && id === hp.winner));
+    b.classList.toggle('out', !hp.lives[id]);
+    b.classList.toggle('shadowed', id === shadowed);
+    b.querySelector('.sh-lives').innerHTML = '<i class="life"></i>'.repeat(hp.lives[id] || 0) || 'out';
+  });
+  if (shadowed) setTimeout(renderPotato, shShadow.until - Date.now() + 20);
+  $('#sh-prompt').textContent = hp.on ? hp.prompt : hp.winner ? `${hp.names?.[hp.winner] || 'Someone'} wins!` : 'Game over';
+  $('#sh-turn').innerHTML = !hp.on ? 'Last groundhog in the burrow.'
+    : hp.thinking ? `${name(hp.thinking.id)} says <b>${esc(hp.thinking.a)}</b>... the judge is thinking`
+    : mine ? 'You are up! Name one to duck back down.' : `${name(up)} is up...`;
+  $('#sh-form').hidden = !hp.on;
+  const inp = $('#sh-in'), was = inp.disabled;
+  inp.disabled = $('#sh-form button').disabled = !mine;
+  inp.placeholder = mine ? 'Type an answer, fast!' : `Wait for ${hp.names?.[up] || 'them'}...`;
   if (mine && was) { inp.value = ''; inp.focus(); }
-  $('#hp-msg').innerHTML = hp.thinking ? `${name(hp.thinking.id)} says <b>${esc(hp.thinking.a)}</b>... judging`
-    : hp.last ? `${name(hp.last.id)}: <b>${esc(hp.last.a)}</b> ${hp.last.ok ? 'counts! Potato passed.' : `doesn't count (${esc(hp.last.why)}).`}`
-    : hp.popped && hp.on ? `New prompt. ${name(hp.holder)} starts.` : '';
-  $('#hp-used').textContent = hp.on && hp.used.length ? `Already said: ${hp.used.join(', ')}` : '';
-  $('#potato').classList.toggle('mine', mine);
+  $('#sh-msg').className = hp.last ? (hp.last.ok ? 'good' : 'bad') : '';
+  $('#sh-msg').innerHTML = shadowed ? `${shadowed === party.me ? 'You' : name(shadowed)} saw ${shadowed === party.me ? 'your' : 'their'} shadow! Six more weeks of winter.`
+    : hp.last ? `${name(hp.last.id)}: <b>${esc(hp.last.a)}</b> ${hp.last.ok ? 'counts! Ducked down.' : `doesn't count (${esc(hp.last.why)}).`}` : '';
+  $('#sh-used').innerHTML = hp.on && hp.used.length ? hp.used.map(u => `<span>${esc(u)}</span>`).join('') : '';
+  $('#sh-over').hidden = hp.on;
+  $('#sh-again').hidden = hp.on || party.leader !== party.me;
 }
-$('#hp-form').addEventListener('submit', e => {
+$('#sh-form').addEventListener('submit', e => {
   e.preventDefault();
-  const a = $('#hp-in').value.trim(); if (!a || !party.hp?.on) return;
-  $('#hp-in').disabled = true;
+  const a = $('#sh-in').value.trim(); if (!a || !party.hp?.on) return;
+  $('#sh-in').disabled = true;
   if (party.host) potatoAnswer(party.me, a.slice(0, 40)); else party.hostConn?.open && party.hostConn.send({ t: 'hpa', a: a.slice(0, 40) });
 });
+$('#sh-burrows').addEventListener('click', e => { // poke a friend's groundhog right in its burrow
+  const b = e.target.closest('.burrow'); if (!b || b.dataset.id === party.me) return;
+  world.onPokeMate(b.dataset.id); shWiggle(b.dataset.id);
+});
+function shWiggle(id) {
+  const b = [...document.querySelectorAll('#sh-burrows .burrow')].find(x => x.dataset.id === id); if (!b) return;
+  b.classList.remove('poked'); void b.offsetWidth; b.classList.add('poked');
+}
+$('#sh-back').addEventListener('click', () => { shDone = (party.hp?.n || 0) + 1; renderPotato(); openTab('party'); });
+$('#sh-again').addEventListener('click', () => leaderDo({ c: 'start' }));
+$('#sh-leave').addEventListener('click', () => { leaveParty(); partyStatus('You left the party.'); $('#shadow').hidden = true; openTab('party'); });
 
 // ---------- pokes: tap a friend's groundhog and they feel it (and everyone sees it) ----------
 let pokeAt = 0;
@@ -1141,6 +1178,7 @@ function relayPoke(from, to) {
 function gotPoke(from, to) {
   if (to === party.me) { poke(); toast(`${party.members.find(m => m.id === from)?.name || 'Someone'} poked you!`); }
   else pokeMate(to);
+  shWiggle(to);
 }
 
 // ---------- layout: on wide screens the groundhog digs in the middle of the space right of the card ----------
@@ -1209,7 +1247,7 @@ function renderParty() {
   const d = DIFFS[party.diff];
   $('#party-style').value = party.style; $('#party-style').disabled = !lead;
   const potato = party.style === 'potato';
-  $('#party-start').textContent = potato ? 'Start hot potato' : `Start the party dig (${d.name}, ${d.time}s)`;
+  $('#party-start').textContent = potato ? 'Start Shadow Dodge' : `Start the party dig (${d.name}, ${d.time}s)`;
   $('#party-start').hidden = !lead || !!party.hp?.on;
   const playing = !!party.hp?.on; // mid-game: just the game, no lobby clutter
   $('#party-pick').parentElement.parentElement.hidden = potato || playing;

@@ -350,17 +350,23 @@ const RIM = span(14), HOLE = span(13); // roomy enough for a chubby groundhog
 function drawTunnel(top, m, off = 0) {
   if (!world.started) return;
   const from = Math.max(0, (top - SURFACE) / PX - 40);
-  ctx.save(); // the burrow is a hole in the ground: nothing of it above the snow line
-  ctx.beginPath(); ctx.rect(0, SURFACE - 1, AW, 1e6); ctx.clip();
-  for (const [brush, col] of [[RIM, '#000000aa'], [HOLE, '#140c07']]) {
+  ctx.save(); // the burrow is under the ground: the snow and frozen crust stay on top of it
+  ctx.beginPath(); ctx.rect(0, SURFACE + 12, AW, 1e6); ctx.clip();
+  for (const [brush, col] of [[RIM, '#000000aa'], [HOLE, '#1c110a']]) {
     ctx.fillStyle = col;
-    if (!from) for (let y = SURFACE - 2; y < hy(0); y += 3) for (const [dy, w] of brush) ctx.fillRect(pathX(0) + off - w, y + dy, w * 2 + 1, 1); // the way in
+    if (!from) for (let y = SURFACE + 2; y < hy(0); y += 3) for (const [dy, w] of brush) ctx.fillRect(pathX(0) + off - w, y + dy, w * 2 + 1, 1); // the way in
     for (let k = from; k <= m + 4; k += 5) {
       const cx = pathX(k) + off, cy = hy(k);
       for (const [dy, w] of brush) ctx.fillRect(cx - w, cy + dy, w * 2 + 1, 1);
     }
   }
   ctx.restore();
+  if (top < SURFACE + 20) { // the burrow's mouth: a small dark opening in the snow, dirt kicked up round its lip
+    const x = pathX(0) + off;
+    rect('#f6f9fc', x - 9, SURFACE - 7, 19, 3); rect('#d6e3ee', x - 7, SURFACE - 4, 15, 2); // a dip in the snow round the opening
+    rect('#1c110a', x - 4, SURFACE - 2, 9, 2); rect('#5a3a22', x - 5, SURFACE - 2, 1, 1); rect('#5a3a22', x + 5, SURFACE - 2, 1, 1);
+    rect('#1c110a', x - 3, SURFACE - 1, 7, 14); rect('#000000aa', x - 4, SURFACE, 1, 13); rect('#000000aa', x + 4, SURFACE, 1, 13); // narrow neck down
+  }
 }
 
 // the dirt that came out of the hole, heaped on the snow beside it
@@ -369,16 +375,16 @@ function dirtPile(x0) {
   [16, 14, 12, 9, 6, 3].forEach((w, r) => {
     for (let i = 0; i < w; i++) {
       const x = x0 + r + i, k = hash(x, r + 70);
-      rect(k < 0.25 ? soil[2] : k < 0.6 ? soil[0] : soil[1], x, SURFACE - 2 - r, 1, 1);
+      rect(k < 0.25 ? soil[2] : k < 0.6 ? soil[0] : soil[1], x, SURFACE - 4 - r, 1, 1);
     }
   });
-  rect('#120a05', x0 + 2, SURFACE - 1, 18, 1);
+  rect('#b7c9d8', x0 + 1, SURFACE - 3, 20, 1); // its dent in the snow
 }
 
 // standing on the snow: a long shadow from the sun plus a soft dent right under the feet
 function standing(cx, w, hop = 0) {
-  ctx.save(); ctx.translate(cx, SURFACE - 1); ctx.transform(1, 0, -0.9, 0.5, 0, 0);
-  ctx.drawImage(IMG.shadow, 0, -22); ctx.restore();
+  ctx.save(); ctx.translate(cx, SURFACE); ctx.transform(1, 0, -2.2, 0.16, 0, 0);
+  ctx.drawImage(IMG.shadow, -(IMG.shadow.width >> 1) + 2, -IMG.shadow.height); ctx.restore();
   const r = Math.round(w * 0.42) - hop * 2;
   for (const [dy, k, a] of [[-1, 0.8, 0.22], [0, 1, 0.3], [1, 0.7, 0.18]]) rect(`rgba(40,52,90,${a})`, cx - Math.round(r * k), SURFACE - 1 + dy, Math.round(r * k) * 2 + 1, 1);
 }
