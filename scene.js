@@ -171,6 +171,8 @@ addEventListener('resize', resize); resize();
 const PX = 0.25;      // art px per meter
 const SURFACE = 150;  // art y of the ground
 const wy = m => SURFACE + Math.round(m * PX);
+const START = 26; // a dig starts in a hole already this deep: the groundhog is in the dirt from the first second
+const hy = m => wy(m) + START; // where a digging groundhog (and its tunnel) is at m meters
 const pathX = m => {
   // wide screens: centered between the card and the right edge (world.lane, set by game.js)
   const cx = world.lane ? world.lane.c : AW / 2, amp = world.lane ? Math.min(world.lane.w * 0.05, 12) : Math.min(AW * 0.18, 40); // wide: stay near the middle
@@ -282,12 +284,21 @@ function drawStrata(top, bot) {
       if (x % 5 === 2) rect(up.c[1], x, e + 3, 1, 1);
     }
   });
-  // snow cap
-  if (top < SURFACE + 6) {
+  // the ground's edge: dark frozen topsoil with roots and stones, a thick lumpy snow cap, dead grass poking through
+  if (top < SURFACE + 16) {
+    const soil = LAYERS[0].c;
+    rect('#24160c', 0, SURFACE + 3, AW, 2); // frozen crust under the snow
+    rect(soil[1], 0, SURFACE + 5, AW, 3);
     for (let x = 0; x < AW; x++) {
-      const bump = Math.floor(hash(x >> 2, 7) * 2);
-      rect('#f4f8fb', x, SURFACE - 3 - bump, 1, 5 + bump);
-      rect('#c9d9e6', x, SURFACE + 2, 1, 1);
+      if (hash(x, 61) < 0.18) rect('#3b2414', x, SURFACE + 5 + Math.floor(hash(x, 62) * 9), 1, 2 + Math.floor(hash(x, 63) * 3)); // roots
+      if (hash(x >> 3, 64) < 0.12 && x % 8 < 4) rect(x % 8 < 2 ? '#8b8178' : '#5e564f', x, SURFACE + 7 + Math.floor(hash(x >> 3, 65) * 6), 1, 2); // stones
+    }
+    for (let x = 0; x < AW; x++) {
+      const bump = Math.floor(hash(x >> 2, 7) * 3);
+      rect('#f6f9fc', x, SURFACE - 4 - bump, 1, 7 + bump);
+      rect('#d6e3ee', x, SURFACE + 1, 1, 1);
+      rect('#b7c9d8', x, SURFACE + 2, 1, 1);
+      if (hash(x, 66) < 0.05) { const g = 2 + Math.floor(hash(x, 67) * 3); rect('#b49a6a', x, SURFACE - 4 - bump - g, 1, g); rect('#8c7550', x, SURFACE - 4 - bump - 1, 1, 1); } // dead grass
     }
   }
 }
@@ -337,18 +348,31 @@ function drawDecor(top, bot) {
 const span = r => Array.from({ length: r * 2 + 1 }, (_, i) => { const dy = i - r; return [dy, Math.round(Math.sqrt(r * r - dy * dy))]; });
 const RIM = span(14), HOLE = span(13); // roomy enough for a chubby groundhog
 function drawTunnel(top, m, off = 0) {
-  if (!world.started || m <= 0) return;
+  if (!world.started) return;
   const from = Math.max(0, (top - SURFACE) / PX - 40);
   ctx.save(); // the burrow is a hole in the ground: nothing of it above the snow line
   ctx.beginPath(); ctx.rect(0, SURFACE - 1, AW, 1e6); ctx.clip();
   for (const [brush, col] of [[RIM, '#000000aa'], [HOLE, '#140c07']]) {
     ctx.fillStyle = col;
+    if (!from) for (let y = SURFACE - 2; y < hy(0); y += 3) for (const [dy, w] of brush) ctx.fillRect(pathX(0) + off - w, y + dy, w * 2 + 1, 1); // the way in
     for (let k = from; k <= m + 4; k += 5) {
-      const cx = pathX(k) + off, cy = wy(k);
+      const cx = pathX(k) + off, cy = hy(k);
       for (const [dy, w] of brush) ctx.fillRect(cx - w, cy + dy, w * 2 + 1, 1);
     }
   }
   ctx.restore();
+}
+
+// the dirt that came out of the hole, heaped on the snow beside it
+function dirtPile(x0) {
+  const soil = LAYERS[0].c;
+  [16, 14, 12, 9, 6, 3].forEach((w, r) => {
+    for (let i = 0; i < w; i++) {
+      const x = x0 + r + i, k = hash(x, r + 70);
+      rect(k < 0.25 ? soil[2] : k < 0.6 ? soil[0] : soil[1], x, SURFACE - 2 - r, 1, 1);
+    }
+  });
+  rect('#120a05', x0 + 2, SURFACE - 1, 18, 1);
 }
 
 // standing on the snow: a long shadow from the sun plus a soft dent right under the feet
@@ -458,7 +482,7 @@ function frame(now) {
     const cb = world.onSurface; world.onSurface = null; cb && cb();
   }
   const m = world.shown;
-  const gx = pathX(m), gy = world.started ? wy(m) : SURFACE;
+  const gx = pathX(m), gy = world.started ? hy(m) : SURFACE;
   const wide = innerWidth >= 900; // phones: the card fills the bottom, so the groundhog sits up top
   const camTarget = gy - AH * (climbing ? 0.5 : wide ? (world.started ? 0.28 : 0.42)
     : world.view === 'top' ? 0.82 : world.view === 'lobby' ? 0.3 : world.started ? 0.2 : 0.21);
@@ -476,6 +500,7 @@ function frame(now) {
     drawTunnel(top, f.shown, f.off);
   }
   drawTunnel(top, climbing ? Math.max(m, world.hole || 0) : m); // the hole stays while you climb out
+  if (world.started && top < SURFACE + 20) dirtPile(pathX(0) + 17);
 
   // core glow
   const coreY = wy(7000);
@@ -515,7 +540,7 @@ function frame(now) {
   });
   // party: each friend sits at the bottom of their own burrow
   if (world.started) for (const f of world.friends || []) {
-    const fx = Math.round(pathX(f.shown) + f.off), fy = wy(f.shown), img = skinImgs(f.skin), busy = f.shown < f.m - 1;
+    const fx = Math.round(pathX(f.shown) + f.off), fy = hy(f.shown), img = skinImgs(f.skin), busy = f.shown < f.m - 1;
     if (fy < top - 40 || fy > bot + 40) continue; // off screen
     const fr = busy ? (Math.floor(world.t * 10 + f.off) % 2 ? img.digA : img.digB) : (world.t + f.off * 0.05) % 4 > 3.85 ? img.sitBlink : img.sit;
     ctx.drawImage(fr, fx - (fr.width >> 1), fy + 10 - fr.height);

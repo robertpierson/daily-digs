@@ -80,6 +80,25 @@ Plain short answers (one or two words), lowercase, no duplicates. Reply with JSO
   maxTokens: 220,
 };
 const TOP_KEY = 'daily-digs:top2';
+// Endless burrow: the home PC invents fresh prompts, so nobody gets the same run as their friends
+const INVENT = {
+  system: `You write prompts for a word game where players try to name an answer few other people would think of.
+Write ONE new prompt. Rules: it starts with "Name a", "Name an" or "Name something"; at most 7 words; a clear category with at least 40 real answers that kids and adults know; family friendly; no spelling or letter rules; nothing that needs an opinion.
+Reply with JSON only: {"prompt": "..."}`,
+  schema: { type: 'object', properties: { prompt: { type: 'string', maxLength: 60 } }, required: ['prompt'] },
+  maxTokens: 30, temp: 1,
+};
+const THEMES = ['animals', 'food', 'drinks', 'places', 'the ocean', 'space', 'school', 'sports', 'music', 'movies', 'jobs', 'the kitchen',
+  'the body', 'weather', 'plants', 'history', 'science', 'tools', 'clothes', 'toys', 'holidays', 'vehicles', 'the city', 'farms', 'camping',
+  'art', 'games', 'insects', 'birds', 'materials', 'buildings', 'famous people', 'brands', 'countries', 'colors and shapes', 'things at home',
+  'the beach', 'winter', 'breakfast', 'desserts', 'fantasy', 'inventions', 'rivers and mountains', 'the internet'];
+async function inventPrompt(avoid) {
+  if (judgeBackend?.name !== 'Home PC') return null;
+  const theme = THEMES[(Math.random() * THEMES.length) | 0], r = await judgeBackend.ask(INVENT,
+    `Theme: ${theme}. Seed: ${(Math.random() * 1e6) | 0}. Don't repeat any of these: ${avoid.slice(-15).join('; ')}`).catch(() => ({}));
+  const p = String(r.prompt || '').replace(/[."!?]+$/, '').replace(/\s+/g, ' ').trim();
+  return /^Name (a|an|something)\b/i.test(p) && p.length <= 60 && !/\b(word|letter|rhymes?)\b/i.test(p) && !isAdult(p, '') && !avoid.includes(p) ? p : null;
+}
 const topCache = (() => { try { return JSON.parse(localStorage.getItem(TOP_KEY)) || {}; } catch { return {}; } })();
 const topWait = {};
 // starts when the prompt shows (game.js), so the list is ready by the time you answer
@@ -97,7 +116,7 @@ function topList(q) {
 const sameAnswer = (item, words) => { const bare = w => norm(w).replace(/e?s$/, ''); return words.some(w => w && (bare(item) === bare(w) || bare(item.split(' ').pop()) === bare(w))); };
 
 // bump JUDGE_KEY whenever judging changes, so old verdicts (e.g. made-up words let through) are dropped
-const JUDGE_KEY = 'daily-digs:judge7';
+const JUDGE_KEY = 'daily-digs:judge8';
 try { Object.keys(localStorage).filter(k => k.startsWith('daily-digs:judge') && k !== JUDGE_KEY && k !== 'daily-digs:judge-ready').forEach(k => localStorage.removeItem(k)); } catch {}
 const judgeCache = (() => { try { return JSON.parse(localStorage.getItem(JUDGE_KEY)) || {}; } catch { return {}; } })();
 const saveJudgeCache = () => { try { localStorage.setItem(JUDGE_KEY, JSON.stringify(judgeCache)); } catch {} };
@@ -122,7 +141,7 @@ const homeBackend = () => ({
   name: 'Home PC',
   ask: async (task, text) => {
     const r = await fetch(AI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(9000),
-      body: JSON.stringify({ system: task.system, text, schema: task.schema, max: task.maxTokens }) });
+      body: JSON.stringify({ system: task.system, text, schema: task.schema, max: task.maxTokens, temp: task.temp || 0 }) });
     if (!r.ok) throw new Error('home PC ' + r.status);
     return r.json();
   },
@@ -239,13 +258,26 @@ async function phraseHit(typed) {
   } catch { return null; }
 }
 
+// Familiarity: how often a word turns up in what people read and write (Datamuse, per million words). Krillion scores
+// word prompts this way; the AI's guess is only the fallback. null when unknown or offline.
+async function familiarity(w) {
+  try {
+    const j = await getJSON('https://api.datamuse.com/words?max=1&md=f&sp=' + encodeURIComponent(norm(w)));
+    const hit = j[0]; if (!hit || norm(hit.word) !== norm(w)) return null;
+    return +(hit.tags || []).find(t => t.startsWith('f:'))?.slice(2) || null;
+  } catch { return null; }
+}
+const FAMILIAR = [20, 4, 0.8, 0.1, 0.02]; // per million: very common .. very rare, below that ultra rare
+const familiarIdx = f => { const i = FAMILIAR.findIndex(v => f >= v); return i < 0 ? 5 : i; };
+
 // typo fix: Wikipedia's "did you mean", or a top search hit spelled almost the same
-async function suggest(typed) {
+async function suggest(typed, strict) {
   try {
     const j = await getJSON('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&list=search&srinfo=suggestion&srlimit=5&srsearch='
       + encodeURIComponent(typed));
     const opts = [j.query?.searchinfo?.suggestion, ...(j.query?.search || []).flatMap(h => [h.title, h.title.split(' ').pop()])];
-    return opts.find(t => t && closeEnough(typed, t)) || null;
+    // word-play prompts: the spelling is the answer, so only a one-letter slip gets fixed ("undertry" is not "underarm")
+    return opts.find(t => t && (strict ? typoDist(norm(typed).replace(/ /g, ''), norm(t).replace(/ /g, ''), 1) <= 1 : closeEnough(typed, t))) || null;
   } catch { return null; }
 }
 
@@ -273,12 +305,12 @@ async function judge(q, typed) {
   if (judgeCache[key]) return judgeCache[key];
   const word = /\bword\b/i.test(q), ask = q.replace(/^name /i, '');
   const b = judgeBackend; // null while still loading
-  const top = word ? Promise.resolve(null) : topList(q);
+  const top = topList(q), fam = familiarity(typed);
   const rate = b ? b.ask(RATE, `Prompt: "${q}"\nAnswer: ${typed}`).catch(() => ({})) : Promise.resolve({}); // runs during lookup
-  let answer = typed.toLowerCase(), ref = await lookup(typed);
+  let answer = typed.toLowerCase(), ref = await lookup(typed), fixed = false;
   if (ref.found === false) {
-    const fix = await suggest(typed);
-    if (fix) { const r2 = await lookup(fix); if (r2.found) { ref = r2; answer = fix.toLowerCase(); } }
+    const fix = await suggest(typed, word);
+    if (fix) { const r2 = await lookup(fix); if (r2.found) { ref = r2; answer = fix.toLowerCase(); fixed = true; } }
   }
   if (ref.found === false && /\s/.test(typed)) { // "lotus fruit": try "lotus", then Wikipedia's best page for the phrase
     const h = headNoun(q), short = h && typed.replace(new RegExp(`\\b${h}(e?s)?\\b`, 'i'), ' ').replace(/\s+/g, ' ').trim();
@@ -297,7 +329,7 @@ async function judge(q, typed) {
   if (isAdult(`${typed} ${answer}`, ref.desc)) return { valid: false, answer, why: 'keep it family friendly' };
   if (/\b(your|ur|yo) ?(mom|mum|mama|momma|mother|dad)\b/i.test(typed)) return { valid: false, answer, why: 'nice try' };
   const rated = await rate;
-  const said = String(rated.what || '').split(/[;.]/)[0].trim().slice(0, 50);
+  const said = fixed ? '' : String(rated.what || '').split(/[;.]/)[0].trim().slice(0, 50); // after a typo fix it describes the typo
   // no AI yet: the short description or first sentence must name what the prompt asks for
   let offline = false; // the AI dropped out mid-answer (home PC went off): judge from the entry, don't cache
   const fit = async r => !b ? looseFit(q, r)
@@ -316,13 +348,18 @@ async function judge(q, typed) {
   // feature prompts get a second opinion without the note, which anchors the model on what the thing is (car: no horns?)
   if (!valid && b && !offline && /^something\b/i.test(ask))
     valid = (await b.ask(HOST, `Prompt: "${q}"\nAnswer: ${answer}\nDoes it fit?`).catch(() => ({}))).fits === 'yes';
-  const what = valid ? said || (ref.desc || '').split(/[,;]/)[0].slice(0, 60) : '';
+  const what = valid ? said || (word ? '' : (ref.desc || '').split(/[,;]/)[0].slice(0, 60)) : '';
   const aiIdx = rated.rarity ? Math.max(0, RARITIES.indexOf(rated.rarity)) : null;
-  let rIdx = blendRarity(aiIdx, word ? null : ref.views);
+  const f = fixed ? await familiarity(answer) : await fam, famIdx = f ? familiarIdx(f) : null;
+  const viewIdx = word || ref.views == null ? null : blendRarity(null, ref.views);
+  // three signals, like a survey would see them: the AI's guess, how famous the thing is, how often the word turns up.
+  // The middle one wins, so one odd signal (a viral Wikipedia page, a rare spelling) can't swing it
+  const sig = (word && famIdx != null ? [famIdx] : [aiIdx, viewIdx, famIdx]).filter(x => x != null).sort((a, b) => a - b);
+  let rIdx = sig.length ? sig[(sig.length - 1) >> 1] : 3;
   const list = valid && await top;
   if (list) { // in the survey: top 3 very common, next 5 common, the rest uncommon. Not in it: at least uncommon
     const i = list.findIndex(x => sameAnswer(x, [answer, typed, answer.replace(/ \(.*\)$/, '')]));
-    rIdx = i < 0 ? Math.max(2, rIdx - 1) : i < 3 ? 0 : i < 8 ? 1 : 2; // off the list, digging deep still takes real obscurity
+    rIdx = i < 0 ? Math.max(2, rIdx) : i < 3 ? 0 : i < 8 ? 1 : 2;
   }
   const r = { valid, answer: answer.replace(/ \(.*\)$/, ''), what, rarity: RARITIES[rIdx] };
   if (ref.found && b && !offline) { judgeCache[key] = r; saveJudgeCache(); }

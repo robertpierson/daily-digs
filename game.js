@@ -111,13 +111,23 @@ function startDig(m, list, partyTime) {
   mode = m;
   TIME = partyTime || DIFFS[store.diff].time;
   qs = m === 'daily' ? dailyIndices(DAY, PROMPTS.length).map((i, k) => DAILY_SWAPS[TODAY]?.[k] || PROMPTS[i])
-    : m === 'endless' ? shuffled(PROMPTS.length, seed()).map(i => PROMPTS[i]) : list;
+    : m === 'endless' ? endlessPool() : list;
   idx = 0; results = []; depth = 0; shovels = SHOVELS;
   $('#party-board').hidden = m !== 'party';
   if (m === 'party') { partyMe({ total: 0, n: 0, done: false }); renderBoard(); }
   resetWorld(0, true);
   show('play');
   nextPrompt();
+}
+// endless: prompts you haven't seen lately come first; the home PC swaps in brand-new ones as you go
+const endlessPool = () => {
+  const seen = new Set(store.seenEndless || []), all = shuffled(PROMPTS.length, seed()).map(i => PROMPTS[i]);
+  return [...all.filter(p => !seen.has(p)), ...all.filter(p => seen.has(p))];
+};
+function endlessNext(q) {
+  store.seenEndless = [...(store.seenEndless || []).filter(x => x !== q), q].slice(-150); save();
+  const at = idx + 1;
+  inventPrompt(store.seenEndless).then(p => { if (p && mode === 'endless' && idx < at && at < qs.length) qs[at] = p; });
 }
 const lastPrompt = () => (mode === 'endless' ? shovels <= 0 : idx >= qs.length - 1);
 const curQ = () => qs[idx % qs.length];
@@ -127,6 +137,7 @@ function nextPrompt() {
   $('#qnum').textContent = mode === 'endless' ? `Endless · Prompt ${idx + 1} · Shovels left: ${shovels}${judgeBackend ? '' : ' · AI judge loading'}`
     : `${mode === 'pack' ? PACKS[pack].name + ' · ' : mode === 'party' ? (party.game || 'Party') + ' · ' : ''}Prompt ${idx + 1} of ${qs.length}`;
   $('#question').textContent = q;
+  if (mode === 'endless') endlessNext(q);
   topList(q); // the home PC starts its survey for this prompt now
   $('#answer-form').hidden = false; $('#reveal').hidden = true;
   input.value = ''; input.disabled = false; feedback('');

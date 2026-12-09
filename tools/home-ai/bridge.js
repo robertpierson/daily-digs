@@ -28,7 +28,7 @@ async function judge(b) {
     body: JSON.stringify({
       model: MODEL, stream: false, think: false, format: b.schema, keep_alive: '30m',
       messages: [{ role: 'system', content: b.system }, { role: 'user', content: b.text }],
-      options: { temperature: 0, num_predict: Math.min(240, Math.max(1, b.max | 0 || 40)) },
+      options: { temperature: Math.min(1.2, Math.max(0, +b.temp || 0)), num_predict: Math.min(240, Math.max(1, b.max | 0 || 40)) },
     }),
   });
   if (!r.ok) return [502, { error: 'ollama ' + r.status }];
