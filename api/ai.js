@@ -20,7 +20,7 @@ module.exports = async (req, res) => {
   };
   let r = await call(false).catch(() => null);
   if (!r || r.status >= 502) r = await call(true).catch(() => null); // tunnel moved: look it up again
-  if (!r) return res.status(503).json({ ok: false, error: 'home PC is off' });
+  if (!r || r.status >= 502) return res.status(503).json({ ok: false, error: 'home PC is off' });
   res.status(r.status).setHeader('Content-Type', 'application/json');
   res.send(await r.text());
 };

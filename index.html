@@ -18,7 +18,7 @@
   </script>
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="ai-off">
   <canvas id="scene" aria-hidden="true"></canvas>
   <div id="name-tags" aria-hidden="true"></div>
 
@@ -70,13 +70,11 @@
         <li>An AI judge rules on every answer.</li>
         <li>Same dig for everyone. Can you reach the core?</li>
       </ol></details>
+      <p class="ai-note" role="status" hidden></p>
       <p class="diff-label">Speed</p>
       <div class="diff" id="diff" role="group" aria-label="Speed"></div>
-      <p class="diff-label" id="smart-label">AI smartness</p>
-      <div class="diff" id="smart" role="group" aria-label="AI smartness"></div>
       <button class="btn primary" id="start-daily" type="button">Start today's dig</button>
       <button class="btn ghost" id="start-practice" type="button">Endless burrow</button>
-      <p class="hints" id="ai-status"></p>
       <div class="stats" id="stats"></div>
     </section>
 
@@ -90,7 +88,7 @@
     <section id="locker" class="card" hidden>
       <div class="row"><h2>Locker</h2><p class="coins" id="locker-count"></p></div>
       <button class="btn ghost" id="sell-spares" type="button" hidden>Sell spares</button>
-      <p class="hints">Tap a costume to wear it. Give a great answer in costume and watch closely...</p>
+      <p class="hints">Tap a costume to wear it.</p>
       <p class="hints" id="acct-note" hidden></p>
       <div class="locker" id="locker-grid"></div>
     </section>
@@ -117,11 +115,13 @@
     <section id="packs" class="card" hidden>
       <h2>Presets</h2>
       <p class="hints">Pick a topic, get 7 prompts. No repeats until you've played all 30 in a topic. Half coins.</p>
+      <p class="ai-note" hidden></p>
       <div class="packs" id="pack-grid"></div>
     </section>
 
     <section id="party" class="card" hidden>
       <div class="row"><h2>Party</h2><p class="coins" id="party-code"></p></div>
+      <p class="ai-note" hidden></p>
       <div id="party-out">
         <p class="hints">Dig the same prompts as your friends at the same time. Deepest groundhog wins. Or play Shadow Dodge: when you're up, name an answer to duck back into your burrow before the sun comes out.</p>
         <label class="field">Your name <input id="party-name" maxlength="14" placeholder="Groundhog"></label>

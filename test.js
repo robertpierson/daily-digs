@@ -1,4 +1,4 @@
-// Run: node test.js   (game logic only; the AI judge runs in the browser)
+// Run: node test.js   (game logic only; the AI judge runs on the home PC)
 const assert = require('assert');
 const PROMPTS = require('./prompts.js');
 const L = require('./logic.js');
@@ -20,23 +20,6 @@ assert(W('Name a word that ends with HOG', 'groundhog') && !W('Name a word that 
 assert(W('Name a word with a double O', 'moon') && !W('Name a word with a double O', 'mon'));
 assert(W('Name a fruit', 'anything'));
 
-// the AI's description backs up its verdict
-assert(L.topicHit('Name a fruit', 'a tropical fruit with spiky skin'));
-assert(L.topicHit('Name a social media app', 'a social media platform'));
-assert(L.topicHit('Name something with stripes', 'a horse with black and white stripes'));
-assert(!L.topicHit('Name a fruit', 'a root vegetable'));
-assert(!L.topicHit('Name a bird', 'a flying mammal'));
-assert(!L.topicHit('Name a fruit', 'not a real fruit'));
-assert(!L.topicHit('Name a fruit', 'a made-up fruit'));
-assert(!L.topicHit('Name a US state', 'a city in Canada'));
-
-// rarity blend: AI call + fame
-assert.equal(L.blendRarity(0, 60000), 0);          // apple
-assert.equal(L.blendRarity(5, 58000), 3);          // kilimanjaro: AI said ultra rare, it's famous
-assert.equal(L.blendRarity(1, 1908), 3);           // bobolink: AI said common, few know it
-assert.equal(L.blendRarity(1, 139), 3);            // shindig
-assert.equal(L.blendRarity(4, null), 4);           // no article
-
 // depth: each rarity bucket stays in its band, deterministic per answer
 const want = { 'very common': 1, common: 1, uncommon: 2, rare: 3, 'very rare': 4, 'ultra rare': 5 };
 for (const w of ['apple', 'kiwi', 'salak', 'casu marzu', 'x'])
@@ -47,10 +30,6 @@ for (const w of ['apple', 'kiwi', 'salak', 'casu marzu', 'x'])
   }
 assert.equal(L.tier(1000).label, 'One in a groundhogillion');
 assert.equal(L.tier(0).label, 'Not a scratch');
-assert(L.mentions('Name a fruit', 'Apple: An apple is the round, edible fruit of a tree.') && !L.mentions('Name a fruit', 'a root vegetable'));
-assert.equal(L.blendRarity(null, 60000), 0);
-assert(L.mentions('Name something in a toy box', 'A teddy bear is a stuffed toy in the form of a bear.'));
-assert(!L.mentions('Name something you can open', 'You can see it.'));
 
 // daily rotation
 assert.equal(L.dayNumber('2026-12-06'), 1);

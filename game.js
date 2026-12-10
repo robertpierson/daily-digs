@@ -61,56 +61,34 @@ let mode, qs, pack, idx, results, depth, used, lastTick, raf, locked, judging, s
 const SHOVELS = 3; // endless mode: run out of time this many times and the dig is over
 const input = $('#answer');
 
-// Play starts right away. The AI judge loads in the background; until it's ready, Wikipedia judges alone.
-const judgeProgress = (f, text) => { $('#ai-status').textContent = `${text}... ${Math.round(f * 100)}%`; };
-let aiOK = false;
-const aiStatus = t => { $('#ai-status').textContent = t; };
+// The AI on the owner's PC is the only judge. No AI, no digging: every way to start a game is hidden (body.ai-off) and
+// the menu says why. It's checked again every 15 s, so play opens by itself when the PC is back.
+let aiTimer = 0;
+function setAI(state) { // 'on', 'wait' (checking or loading), 'off'
+  document.body.classList.toggle('ai-off', state !== 'on');
+  const t = state === 'on' ? '' : state === 'wait' ? 'Waking up the AI judge. This can take half a minute...'
+    : "The AI judge is offline, so digging is closed right now. This page opens it again by itself when it's back.";
+  document.querySelectorAll('.ai-note').forEach(n => { n.textContent = t; n.hidden = !t; });
+}
 function wakeJudge() {
-  if (smart === 'low' && !FORCED) return aiStatus('AI smartness Low: Wikipedia judges alone. Instant, nothing to download.');
-  if (smart !== 'home' && !aiOK) return aiStatus("This browser can't run the AI judge, so Wikipedia judges alone. Try Low or Home PC.");
-  const level = smart;
-  loadJudge(judgeProgress).then(() => aiStatus(level === 'home' ? 'The home PC AI is judging (Qwen3.5 9B).' : 'The AI judge is awake.'))
-    .catch(e => {
-      if (level !== smart) return;
-      if (level === 'home') { // PC off: this device's own level for now (not saved, so next visit tries the PC again)
-        homeDown = true; setSmart(deviceSmart(), false); renderSmart(); watchHome();
-        return smart === 'low' ? aiStatus('The home PC AI is off right now, so Wikipedia judges alone. Pick a smarter AI above if this device can take it.') : wakeJudge();
-      }
-      aiStatus(`The AI judge could not start (${e.message}). Wikipedia is judging instead.`);
-    });
+  clearTimeout(aiTimer);
+  if (!judgeBackend || Date.now() - judgeAt > 20 * 60e3) setAI('wait');
+  return loadJudge().then(() => {
+    setAI('on');
+    if (!store.days[TODAY]) topList(dailyQs()[0]); // the survey for the first prompt is ready before you start
+    return true;
+  }, () => { setAI('off'); aiTimer = setTimeout(wakeJudge, 15e3); return false; });
 }
-let homeDown = false;
-// while the home PC is off, check every 30 s and switch back to it when it's on (unless the player picked a level)
-let homeTimer = 0;
-function watchHome() {
-  clearInterval(homeTimer);
-  homeTimer = setInterval(async () => {
-    if (!homeDown) return clearInterval(homeTimer);
-    const r = await fetch(AI_URL, { signal: AbortSignal.timeout(6000) }).then(r => r.json()).catch(() => ({}));
-    if (!r.ok || !homeDown) return;
-    clearInterval(homeTimer); homeDown = false; setSmart('home', false); renderSmart(); wakeJudge();
-  }, 30e3);
-}
-function renderSmart() {
-  $('#smart').hidden = $('#smart-label').hidden = smart === 'home' && !homeDown; // the picker only shows when the home PC isn't judging
-  $('#smart').innerHTML = Object.entries(SMARTS).map(([id, d]) =>
-    `<button type="button" data-smart="${id}" class="${smart === id ? 'on' : ''}" aria-pressed="${smart === id}"><b>${d.name}</b><small>${d.note}</small></button>`).join('');
-}
-$('#smart').addEventListener('click', e => {
-  const b = e.target.closest('[data-smart]'); if (!b) return;
-  if (b.dataset.smart !== 'home') clearInterval(homeTimer); // picked by hand: stay on it
-  setSmart(b.dataset.smart); renderSmart(); wakeJudge();
-});
-renderSmart();
 const seed = () => (Math.random() * 1e9) | 0;
 // prompts: daily = same 7 for everyone, endless = whole pool shuffled, pack/party = 7 given
 // hand-picked daily prompts for a date, by slot (0-6); everything else stays the usual pick
 const DAILY_SWAPS = { '2026-12-09': { 3: 'Name a professional athlete' } };
-function startDig(m, list, partyTime) {
-  wakeJudge();
+const dailyQs = () => dailyIndices(DAY, PROMPTS.length).map((i, k) => DAILY_SWAPS[TODAY]?.[k] || PROMPTS[i]);
+async function startDig(m, list, partyTime) {
+  if (!(await wakeJudge())) return toast('The AI judge is offline. Digging is closed until it is back.');
   mode = m;
   TIME = partyTime || DIFFS[store.diff].time;
-  qs = m === 'daily' ? dailyIndices(DAY, PROMPTS.length).map((i, k) => DAILY_SWAPS[TODAY]?.[k] || PROMPTS[i])
+  qs = m === 'daily' ? dailyQs()
     : m === 'endless' ? endlessPool() : list;
   idx = 0; results = []; depth = 0; shovels = SHOVELS;
   $('#party-board').hidden = m !== 'party';
@@ -134,36 +112,36 @@ const curQ = () => qs[idx % qs.length];
 
 function nextPrompt() {
   const q = curQ();
-  $('#qnum').textContent = mode === 'endless' ? `Endless · Prompt ${idx + 1} · Shovels left: ${shovels}${judgeBackend ? '' : ' · AI judge loading'}`
+  $('#qnum').textContent = mode === 'endless' ? `Endless · Prompt ${idx + 1} · Shovels left: ${shovels}`
     : `${mode === 'pack' ? PACKS[pack].name + ' · ' : mode === 'party' ? 'Party · ' : ''}Prompt ${idx + 1} of ${qs.length}`;
   $('#question').textContent = q;
   if (mode === 'endless') endlessNext(q);
-  topList(q); // the home PC starts its survey for this prompt now
+  topList(q); // usually ready already: the last reveal asked for it
   $('#answer-form').hidden = false; $('#reveal').hidden = true;
   input.value = ''; input.disabled = false; feedback('');
   input.focus();
-  used = 0; lastTick = performance.now(); locked = false; judging = false;
+  used = 0; lastTick = performance.now(); locked = false; judging = paused = false;
   tick();
 }
 
 // The clock counts frames, not wall time: a frame can add at most 0.25 s, so a laggy device that freezes for
-// a few seconds doesn't lose that time. It pauses while the AI thinks. Time spent in another tab still counts.
-let hiddenAt = 0;
+// a few seconds doesn't lose that time. It keeps running while the AI judges, so junk answers never buy thinking time;
+// an answer sent before the bell still counts. Only an AI outage stops it. Time spent in another tab still counts.
+let hiddenAt = 0, paused = false;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) hiddenAt = performance.now();
-  else if (hiddenAt && !judging) { used += (performance.now() - hiddenAt) / 1000; hiddenAt = 0; lastTick = performance.now(); }
+  else if (hiddenAt && !paused) { used += (performance.now() - hiddenAt) / 1000; hiddenAt = 0; lastTick = performance.now(); }
 });
 function tick() {
   if (locked) return;
   const now = performance.now();
-  if (!judging) used += Math.min(0.25, Math.max(0, now - lastTick) / 1000);
+  if (!paused) used += Math.min(0.25, Math.max(0, now - lastTick) / 1000);
   lastTick = now;
-  if (judging) { raf = requestAnimationFrame(tick); return; } // clock pauses while the AI thinks
   const left = Math.max(0, TIME - used);
   $('#bar').style.width = `${(left / TIME) * 100}%`;
   $('#bar').classList.toggle('low', left < 5);
   $('#time').textContent = Math.ceil(left);
-  if (left <= 0) return finish(null);
+  if (left <= 0 && !judging) return finish(null); // judging: sent in time, so the verdict decides
   raf = requestAnimationFrame(tick);
 }
 
@@ -191,14 +169,22 @@ $('#answer-form').addEventListener('submit', async e => {
   if (locked || judging || !typed) return;
   judging = true; input.disabled = true; feedback('');
   $('#judging').hidden = false;
-  let r;
-  try { r = await judge(curQ(), typed); } catch (err) { r = null; console.error(err); }
-  judging = false; $('#judging').hidden = true;
-  if (locked) return;
+  const q = curQ(), n = idx, at = used, gone = () => locked || mode !== m || idx !== n || qs[idx] !== q, m = mode;
+  let r = null;
+  while (!r) try { r = await judge(q, typed); } catch (err) { // the AI dropped out: stop the clock, give the time back, ask again once it's up
+    if (gone()) break;
+    paused = true; used = at; $('#judging').hidden = true;
+    feedback('The AI judge went offline. Your dig is paused and your answer is saved.');
+    while (!gone() && !(await wakeJudge())) await new Promise(f => setTimeout(f, 5000));
+    if (gone()) break;
+    feedback(''); $('#judging').hidden = false;
+  }
+  if (gone()) return;
+  judging = paused = false; $('#judging').hidden = true;
   input.disabled = false; input.focus();
-  if (!r || !r.valid || !closeEnough(typed, r.answer)) {
-    feedback(!r ? 'The judge hiccuped. Try again!'
-      : `The groundhog doesn't buy that one${r.why ? ` (${r.why})` : ''}. Try another!`);
+  if (!r.valid) {
+    if (used >= TIME) return finish(null); // the clock ran out while it was judged
+    feedback(r.why ? `Nope: ${r.why}. Try another!` : "The groundhog doesn't buy that one. Try another!");
     input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake');
     input.select();
     return;
@@ -209,6 +195,7 @@ $('#answer-form').addEventListener('submit', async e => {
 function finish(r, typed) {
   locked = true; cancelAnimationFrame(raf);
   input.disabled = true;
+  if (mode !== 'endless' && qs[idx + 1]) topList(qs[idx + 1]); // survey the next prompt while you read the result
   const q = curQ();
   const m = r ? meters(r.rarity, r.answer) : 0;
   if (!r && mode === 'endless') shovels--;
@@ -312,15 +299,12 @@ function home() {
   if (world.started) resetWorld(0, false);
   show('home');
   // daily done and back on the surface: the start button shows today's results instead
+  $('#start-daily').classList.toggle('done', !!done);
   $('#start-daily').textContent = done ? `Today's dig: ${done.total.toLocaleString()} m. See results` : "Start today's dig";
   renderStats($('#stats'));
 }
 
-canRunAI().then(ok => {
-  aiOK = ok;
-  // Low and Home PC are cheap to start; browser models wake now only if they're already downloaded
-  if (smart === 'low' || smart === 'home' || !ok || localStorage.getItem('daily-digs:judge-ready')) wakeJudge();
-});
+wakeJudge();
 
 // ---------- coins, boxes, locker ----------
 // Coins per answer by rank (Not a scratch .. One in a groundhogillion). Endless pays half.
@@ -1010,8 +994,8 @@ function leaveParty() {
   p?.destroy();
   renderParty();
 }
-function startParty() {
-  if (!party.host) return;
+async function startParty() {
+  if (!party.host || !(await wakeJudge())) return toast('The AI judge is offline, so nobody can dig right now.');
   if (party.style === 'potato') return startPotato();
   const pick = party.pick, n = PER_DAY, time = DIFFS[party.diff].time;
   const list = pick === 'mix' ? shuffled(PROMPTS.length, seed()).slice(0, n).map(i => PROMPTS[i])
@@ -1030,7 +1014,7 @@ const okStyle = k => (k === 'potato' ? 'potato' : 'dig');
 // When the sun breaks through, whoever is up sees their shadow: one of their 2 lives gone, new prompt.
 // No repeats within a prompt. Last groundhog standing wins. The host runs the clock and judges every answer.
 const LIVES = 2, POTATO_PROMPTS = PROMPTS.filter(p => !/\bword\b/i.test(p));
-const hpHost = { fuseEnd: 0, total: 1, left: 0, judging: false, timer: 0 };
+const hpHost = { fuseEnd: 0, total: 1, judging: false, timer: 0 };
 const alive = hp => hp.order.filter(id => hp.lives[id] > 0);
 const nextAlive = (hp, id) => { const a = alive(hp); return a[(a.indexOf(id) + 1) % a.length] || a[0]; };
 function startPotato() {
@@ -1042,9 +1026,8 @@ function startPotato() {
   hpHost.timer = setInterval(() => { // the host's clock: the sun comes out when the hidden clock runs out
     const hp = party.hp;
     if (!hp?.on || !party.host) return clearInterval(hpHost.timer);
-    if (hpHost.judging) return;
     const left = hpHost.fuseEnd - Date.now();
-    if (left <= 0) return blowUp();
+    if (left <= 0) return hpHost.judging ? undefined : blowUp(); // an answer sent in time still gets its verdict
     const heat = Math.min(3, Math.floor(4 * (1 - left / hpHost.total))); // the clouds thin out in steps
     if (heat !== hp.heat) { hp.heat = heat; sendPotato(); }
   }, 200);
@@ -1077,17 +1060,16 @@ function potatoFix() {
 function potatoAnswer(from, text) {
   const hp = party.hp;
   if (!party.host || !hp?.on || from !== hp.holder || hpHost.judging || !text.trim()) return;
-  hpHost.judging = true; hpHost.left = hpHost.fuseEnd - Date.now(); // the clock waits while the judge thinks
+  hpHost.judging = true; // the hidden clock keeps running: junk answers don't buy time
   hp.thinking = { id: from, a: text }; sendPotato();
-  const n = hp.n;
-  judge(hp.prompt, text).catch(() => ({ valid: false, answer: text, why: "the judge couldn't check that" })).then(r => {
+  const n = hp.n, at = Date.now();
+  judge(hp.prompt, text).catch(() => { hpHost.fuseEnd += Date.now() - at; wakeJudge(); return { valid: false, answer: text, why: 'the AI judge is offline, try again' }; }).then(r => {
     hpHost.judging = false; hp.thinking = null;
     if (!hp.on || hp.n !== n) return sendPotato();
     const key = norm(r.answer || text), dupe = hp.used.some(u => norm(u) === key);
     const ok = r.valid && !dupe;
     hp.last = { id: from, a: r.answer || text, ok, why: dupe ? 'already said' : r.why || "doesn't fit" };
-    if (ok) { hp.used.push(r.answer || text); hp.holder = nextAlive(hp, from); hpHost.left = Math.max(8000, hpHost.left); }
-    hpHost.fuseEnd = Date.now() + hpHost.left;
+    if (ok) { hp.used.push(r.answer || text); hp.holder = nextAlive(hp, from); hpHost.fuseEnd = Math.max(Date.now() + 8000, hpHost.fuseEnd); }
     sendPotato();
   });
 }

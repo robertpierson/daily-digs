@@ -16,10 +16,22 @@ const log = (...a) => console.log(new Date().toISOString(), ...a);
 let windowStart = Date.now(), used = 0, busy = 0;
 const allow = () => {
   if (Date.now() - windowStart > 60000) { windowStart = Date.now(); used = 0; }
-  return ++used <= 240 && busy < 4;
+  return ++used <= 400 && busy < 16; // a full party answers at once; Ollama takes them in turn
 };
 
+// Same question, same answer (temperature 0): popular answers and surveys come back instantly for everyone after the first ask.
+const memo = new Map(); // ponytail: in memory, oldest out first; a file if restarts ever make it slow
 async function judge(b) {
+  const key = b && !b.temp && JSON.stringify([b.system, b.text, b.schema, b.max]);
+  if (key && memo.has(key)) return [200, await memo.get(key)];
+  const p = think(b);
+  if (!key) return p;
+  const out = p.then(([code, o]) => { if (code !== 200) throw Object.assign(new Error(o.error), { code }); return o; });
+  memo.set(key, out); out.catch(() => memo.delete(key)); // two people asking at once share one call; failures aren't kept
+  if (memo.size > 5000) memo.delete(memo.keys().next().value);
+  return out.then(o => [200, o], e => [e.code || 500, { error: e.message }]);
+}
+async function think(b) {
   const ok = b && typeof b.system === 'string' && typeof b.text === 'string' && b.schema && typeof b.schema === 'object'
     && b.system.length <= 3000 && b.text.length <= 1500 && JSON.stringify(b.schema).length <= 1000;
   if (!ok) return [400, { error: 'bad request' }];
@@ -37,13 +49,23 @@ async function judge(b) {
   catch { return [200, Object.fromEntries([...raw.matchAll(/"(\w+)"\s*:\s*"([^"]*)"/g)].map(m => [m[1], m[2]]))]; }
 }
 
+// Ollama got closed or crashed: start it again (at most one try a minute)
+let ollamaAt = 0;
+function startOllama() {
+  if (Date.now() - ollamaAt < 60000) return;
+  ollamaAt = Date.now(); log('starting ollama');
+  spawn('ollama', ['serve'], { windowsHide: true, stdio: 'ignore' }).on('error', e => log('ollama failed', e.message));
+}
+
 http.createServer((req, res) => {
   const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
   if (req.url !== '/judge') return send(404, { error: 'not found' });
   if (req.method === 'HEAD') return send(200, {}); // the tunnel health check: no model warm-up
   if (req.method === 'GET') { // someone opened the game: start loading the model now so their first answer is quick
-    fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: MODEL, keep_alive: '30m' }) }).catch(() => {});
-    return send(200, { ok: true, model: MODEL });
+    return fetch(OLLAMA + '/api/version', { signal: AbortSignal.timeout(3000) }).then(() => {
+      fetch(OLLAMA + '/api/generate', { method: 'POST', body: JSON.stringify({ model: MODEL, keep_alive: '30m' }) }).catch(() => {});
+      send(200, { ok: true, model: MODEL });
+    }, () => { startOllama(); send(503, { ok: false, error: 'the AI is starting' }); });
   }
   if (req.method !== 'POST') return send(405, { error: 'method' });
   if (!allow()) return send(429, { error: 'busy' });

@@ -94,24 +94,10 @@ function wordRule(q, answer) {
   return true;
 }
 
-// Does the AI's own description of the answer name the prompt's category? ("a tropical fruit" for "Name a fruit")
 const FILLER = new Set(['name', 'something', 'that', 'thats', 'with', 'from', 'type', 'kind', 'famous', 'people', 'find', 'take', 'you', 'the', 'and', 'for', 'can', 'are', 'has', 'its', 'word']);
-const topicWords = q => norm(q).split(' ').filter(x => x.length > 2 && !FILLER.has(x));
-// does the text mention the prompt's topic? ("Name a fruit" -> "fruit"/"fruits")
-function mentions(q, text) {
-  const said = new Set(norm(text || '').split(' ').flatMap(x => [x, x.replace(/e?s$/, '')]));
-  return topicWords(q).some(x => said.has(x) || said.has(x.replace(/e?s$/, '')));
-}
-function topicHit(q, what) {
-  if (!what || /\b(not|isn'?t|made.?up|fake|fictional|imaginary|nonsense|gibberish)\b/i.test(what)) return false;
-  return mentions(q, what);
-}
-
-// Family friendly: adult answers are refused whatever the prompt. Checks the answer and Wikipedia's
-// own short description ("Portrayal of sexual subject matter"). Kept narrow so birds (blue tit, booby) still count.
+// Family friendly: adult answers are refused whatever the prompt. Kept narrow so birds (blue tit, booby) still count.
 const ADULT = /\b(porn\w*|xxx|hentai|nsfw|onlyfans|erotic\w*|stripper|strip ?club|dildo|orgasm\w*|penis|vagina|blowjob|bdsm|masturbat\w*|prostitut\w*|hooker|sex|sexy|sexual|nude|nudes|nudity|fetish\w*|boobs|genital\w*)\b/i;
-const ADULT_DESC = /pornograph|sexual (act|subject|activity|content)|sex work|erotic|adult (film|video|entertainment)/i;
-const isAdult = (answer, desc) => ADULT.test(answer) || ADULT_DESC.test(desc || '');
+const isAdult = answer => ADULT.test(answer);
 
 // The prompt's main noun: "Name a video game" -> "game", "Name an animal that lives underground" -> "animal".
 // null when the prompt has none ("Name something you find in a kitchen").
@@ -122,38 +108,6 @@ function headNoun(q) {
   const head = (stop < 0 ? w : w.slice(0, stop)).filter(x => x.length > 2 && !FILLER.has(x));
   return head.length ? head[head.length - 1] : null;
 }
-// words that count as the noun ("Mole: a small burrowing mammal" is an animal)
-const KINDS = {
-  animal: ['mammal', 'bird', 'fish', 'reptile', 'insect', 'amphibian', 'species', 'genus', 'animal', 'spider', 'dog', 'cat'],
-  food: ['dish', 'cuisine', 'food', 'snack', 'dessert', 'fruit', 'vegetable', 'bread', 'cheese', 'sauce'],
-  movie: ['film', 'movie'], show: ['series', 'sitcom', 'show', 'programme', 'program'], song: ['single', 'song'],
-  brand: ['brand', 'company', 'manufacturer', 'automaker', 'corporation', 'chain', 'business'],
-  vegetable: ['vegetable', 'cultivar', 'cabbage', 'root', 'leaf', 'legume', 'crop'],
-};
-// Prompts that name a use, not a kind of thing: a pizza topping is whatever people put on pizza.
-// The reference entry says what the answer is ("chicken: a domesticated bird"), so for these any real food counts.
-const ROLES = new Set(['topping', 'flavor', 'flavour', 'filling', 'ingredient']);
-const EDIBLE = /\b(meat|eaten|edible|fruits?|vegetables?|cheeses?|sauce|spices?|herbs?|flavou?r\w*|sausage|salami|pork|beef|poultry|seafood|fish|nuts?|beans?|cured|cuisine|dish|culinary|dessert|confection\w*|sweet|candy|chocolate|cookie|dough|syrup)\b/i;
-const foodRole = (q, r) => ROLES.has(headNoun(q)) && EDIBLE.test(`${r.desc || ''} ${r.note || ''}`);
-// Without the AI: the entry must name the prompt's main noun, not just any word of it.
-function headHit(q, text) {
-  const h = headNoun(q);
-  if (!h) return mentions(q, text);
-  const said = new Set(norm(text || '').split(' ').flatMap(x => [x, x.replace(/e?s$/, '')]));
-  const base = h.replace(/e?s$/, '');
-  return [h, base, ...(KINDS[base] || [])].some(x => said.has(x) || said.has(x.replace(/e?s$/, '')));
-}
-
-// Blend the AI's rarity bucket (0 = very common .. 5 = ultra rare) with how famous the thing is:
-// its Wikipedia views over 30 days. Famous things get said more. No article: the AI's call stands.
-const VIEW_STEPS = [55000, 30000, 15000, 6000, 2000];
-function blendRarity(aiIdx, views) {
-  if (views == null) return aiIdx ?? 3;
-  const viewIdx = VIEW_STEPS.findIndex(v => views >= v);
-  if (aiIdx == null) return viewIdx < 0 ? 5 : viewIdx; // no AI yet: fame alone
-  return Math.round((aiIdx + (viewIdx < 0 ? 5 : viewIdx)) / 2);
-}
-
 // Depth range per AI rarity bucket. Each answer lands at a fixed spot inside its range.
 const DEPTHS = {
   'very common': [12, 60], common: [70, 150], uncommon: [160, 440],
@@ -177,4 +131,4 @@ function tier(m) {
 }
 
 if (typeof module !== 'undefined')
-  module.exports = { isAdult, headNoun, headHit, dateKey, dayNumber, dailyIndices, shuffled, norm, closeEnough, wordRule, topicHit, blendRarity, meters, mentions, tier, DEPTHS, PER_DAY, MAX_M };
+  module.exports = { isAdult, headNoun, dateKey, dayNumber, dailyIndices, shuffled, norm, closeEnough, wordRule, meters, tier, DEPTHS, PER_DAY, MAX_M };
