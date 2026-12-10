@@ -118,7 +118,7 @@ function topList(q) {
 const sameAnswer = (item, words) => { const bare = w => norm(w).replace(/ /g, '').replace(/e?s$/, ''); return words.some(w => w && (bare(item) === bare(w) || bare(item.split(' ').pop()) === bare(w))); };
 
 // bump JUDGE_KEY whenever judging changes, so old verdicts (e.g. made-up words let through) are dropped
-const JUDGE_KEY = 'daily-digs:judge10';
+const JUDGE_KEY = 'daily-digs:judge11';
 try { Object.keys(localStorage).filter(k => k.startsWith('daily-digs:judge') && k !== JUDGE_KEY && k !== 'daily-digs:judge-ready').forEach(k => localStorage.removeItem(k)); } catch {}
 const judgeCache = (() => { try { return JSON.parse(localStorage.getItem(JUDGE_KEY)) || {}; } catch { return {}; } })();
 const saveJudgeCache = () => { try { localStorage.setItem(JUDGE_KEY, JSON.stringify(judgeCache)); } catch {} };
@@ -373,6 +373,10 @@ async function judge(q, typed) {
     rIdx = i < 0 ? Math.max(2, rIdx) : i < 3 ? 0 : i < 8 ? 1 : 2;
   }
   const r = { valid, answer: answer.replace(/ \(.*\)$/, ''), what, rarity: RARITIES[rIdx] };
+  if (!valid) { // say what it is, so a "no" isn't a mystery: Wikipedia's own description first, the AI's guess second
+    const is = (!word && (ref.desc || '').split(/[,;]/)[0].trim().slice(0, 60)) || said;
+    if (is) r.why = `${r.answer}: ${is[0].toLowerCase() + is.slice(1)}`;
+  }
   if (ref.found && b && !offline) { judgeCache[key] = r; saveJudgeCache(); }
   return r;
 }

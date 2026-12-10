@@ -347,9 +347,9 @@ const span = r => Array.from({ length: r * 2 + 1 }, (_, i) => { const dy = i - r
 const RIM = span(14), HOLE = span(13); // roomy enough for a chubby groundhog
 function drawTunnel(top, m, off = 0) {
   if (!world.started) return;
-  const from = Math.max(0, (top - SURFACE) / PX - 40);
+  const from = Math.max(0, (top - SURFACE - START - 20) / PX); // start above the screen top: the tunnel never shows a rounded upper end
   ctx.save(); // the burrow is under the ground: the snow and frozen crust stay on top of it
-  ctx.beginPath(); ctx.rect(0, SURFACE + 12, AW, 1e6); ctx.clip();
+  ctx.beginPath(); ctx.rect(0, SURFACE, AW, 1e6); ctx.clip(); // one straight shaft, full width up to the snow
   for (const [brush, col] of [[RIM, '#000000aa'], [HOLE, '#1c110a']]) {
     ctx.fillStyle = col;
     if (!from) for (let y = SURFACE + 2; y < hy(0); y += 3) for (const [dy, w] of brush) ctx.fillRect(pathX(0) + off - w, y + dy, w * 2 + 1, 1); // the way in
@@ -359,11 +359,10 @@ function drawTunnel(top, m, off = 0) {
     }
   }
   ctx.restore();
-  if (top < SURFACE + 20) { // the burrow's mouth: a small dark opening in the snow, dirt kicked up round its lip
+  if (top < SURFACE + 20) { // the burrow's mouth: as wide as the shaft, the snow sagging toward it
     const x = pathX(0) + off;
-    rect('#f6f9fc', x - 9, SURFACE - 7, 19, 3); rect('#d6e3ee', x - 7, SURFACE - 4, 15, 2); // a dip in the snow round the opening
-    rect('#1c110a', x - 4, SURFACE - 2, 9, 2); rect('#5a3a22', x - 5, SURFACE - 2, 1, 1); rect('#5a3a22', x + 5, SURFACE - 2, 1, 1);
-    rect('#1c110a', x - 3, SURFACE - 1, 7, 14); rect('#000000aa', x - 4, SURFACE, 1, 13); rect('#000000aa', x + 4, SURFACE, 1, 13); // narrow neck down
+    rect('#d6e3ee', x - 17, SURFACE - 2, 35, 2);
+    rect('#1c110a', x - 13, SURFACE - 1, 27, 1);
   }
 }
 
