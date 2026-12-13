@@ -44,12 +44,12 @@ world.onFrame = m => {
   $('#layer').textContent = m > 0 ? layerAt(m).name : 'The Surface';
 };
 
-const SECTIONS = ['home', 'packs', 'party', 'locker', 'shop', 'pass', 'account', 'play', 'end'];
+const SECTIONS = ['home', 'packs', 'party', 'locker', 'pass', 'friends', 'account', 'play', 'end'];
 function show(id) {
   SECTIONS.forEach(s => { $('#' + s).hidden = s !== id; });
   $('#tabs').hidden = id === 'play';
   // phones: menu pages sit up top with the groundhog below; play keeps the card at the bottom
-  world.view = document.body.dataset.view = id === 'play' ? 'play' : ['packs', 'party', 'locker', 'shop', 'pass', 'account'].includes(id) ? 'top' : 'lobby';
+  world.view = document.body.dataset.view = id === 'play' ? 'play' : ['packs', 'party', 'locker', 'pass', 'friends', 'account'].includes(id) ? 'top' : 'lobby';
   const tab = id === 'end' ? 'home' : id;
   toSurface(); layoutLane(); renderMap();
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -239,6 +239,7 @@ function end() {
   store.coins += earned;
   save();
   showEnd(total, results, mode);
+  if (mode === 'daily') window.postDaily?.();
   if (mode === 'party') partyMe({ total, n: results.length, done: true });
   const half = mode !== 'daily' ? ', half pay outside the daily' : '';
   $('#earned').textContent = `+${earned} coins! You have ${store.coins}. Depth bonus: +${depthBonus(results)} for ${total.toLocaleString()} m (1 per ${DEPTH_STEP} m)${half}.`;
@@ -263,6 +264,7 @@ function showEnd(total, res, kind) {
   $('#recap').innerHTML = shown.map(r =>
     `<li><span>${esc(r.q)}</span><b>${r.a ? esc(r.a) : '—'}</b><em class="t${tier(r.m).level}">${r.m} m</em></li>`).join('');
   $('#share').hidden = !daily;
+  $('#end-rank').hidden = true; if (daily) window.endRank?.();
   $('#share').onclick = () => share(total, res);
   renderStats($('#end-stats'));
   countdown();
@@ -433,7 +435,7 @@ function chestParts(id) {
 }
 const chestCache = {};
 const chestOf = id => (chestCache[id] ||= chestParts(id));
-function boxArt(c, box) { // closed chest, for the shop
+function boxArt(c, box) { // closed chest, for the locker
   const { lid, body } = chestOf(box.id);
   c.width = CW; c.height = LID_BASE + body.height;
   const x = c.getContext('2d'); x.drawImage(body, 0, LID_BASE); x.drawImage(lid, 0, 0);
@@ -460,6 +462,7 @@ function sellSpares() {
   save(); renderLocker(); toast(`+${v} coins!`);
 }
 function renderLocker() {
+  renderShop(); // the boxes sit at the top of the locker
   const ids = Object.keys(COSTUMES).sort((a, b) => (a === 'groundhog' ? -1 : b === 'groundhog' ? 1 : RANK.indexOf(COSTUMES[a].rarity) - RANK.indexOf(COSTUMES[b].rarity)));
   const owns = id => id === 'groundhog' || store.locker[id];
   $('#locker-count').textContent = `${ids.filter(owns).length} / ${ids.length} found`;
@@ -495,7 +498,7 @@ function openBox(box) {
   prize = odds(box).find(([, p]) => (roll -= p) < 0)?.[0] || box.items[0];
   const r = RARITY[COSTUMES[prize].rarity], dupe = !!store.locker[prize];
   store.locker[prize] = (store.locker[prize] || 0) + 1;
-  save(); renderShop();
+  save(); renderLocker();
   const o = $('#opening');
   o.hidden = false; o.querySelector('.open-card').style.setProperty('--r', r.color);
   // text goes in now (hidden) so the card doesn't jump when it shows
@@ -680,27 +683,31 @@ const closeOpening = () => { $('#opening').hidden = true; $('#open-fx').style.zI
 $('#open-ok').addEventListener('click', closeOpening);
 $('#open-wear').addEventListener('click', () => { wear(prize); closeOpening(); });
 
-// ---------- packs: 7 prompts from one topic, no repeats until the pack runs dry ----------
-store.seen ||= {};
-function packPrompts(id) {
+// ---------- packs: 1, 3, 5 or 7 prompts from one topic, no repeats until the pack runs dry ----------
+// (the daily is always 7: everyone, and the friends board, gets the same dig)
+const COUNTS = [1, 3, 5, 7], okCount = n => (COUNTS.includes(+n) ? +n : PER_DAY);
+store.seen ||= {}; store.count = okCount(store.count);
+function packPrompts(id, n = store.count) {
   const all = PACKS[id].prompts;
   let seen = store.seen[id] || [], pool = shuffled(all.length, seed()).filter(i => !seen.includes(i));
-  if (pool.length < PER_DAY) { // pack used up: finish the leftovers, then start a fresh cycle
+  if (pool.length < n) { // pack used up: finish the leftovers, then start a fresh cycle
     pool = [...pool, ...shuffled(all.length, seed()).filter(i => !pool.includes(i))];
     seen = [];
   }
-  const pick = pool.slice(0, PER_DAY);
+  const pick = pool.slice(0, n);
   store.seen[id] = [...seen, ...pick];
   save();
   return pick.map(i => all[i]);
 }
 function startPack(id) { pack = id; startDig('pack', packPrompts(id)); }
 function renderPacks() {
+  $('#count').innerHTML = COUNTS.map(n => `<button type="button" data-count="${n}" class="${store.count === n ? 'on' : ''}" aria-pressed="${store.count === n}"><b>${n}</b><small>${n === 1 ? 'prompt' : 'prompts'}</small></button>`).join('');
   $('#pack-grid').innerHTML = Object.entries(PACKS).map(([id, p]) => {
     const n = (store.seen[id] || []).length;
     return `<button type="button" data-pack="${id}" style="--box:${p.color}"><b>${esc(p.name)}</b><small>${n} / ${p.prompts.length} seen</small><i style="width:${(n / p.prompts.length) * 100}%"></i></button>`;
   }).join('');
 }
+$('#count').addEventListener('click', e => { const b = e.target.closest('[data-count]'); if (b) { store.count = okCount(b.dataset.count); save(); renderPacks(); } });
 $('#pack-grid').addEventListener('click', e => { const b = e.target.closest('[data-pack]'); if (b) startPack(b.dataset.pack); });
 
 // ---------- Burrow Pass: rewards for your best daily streak ----------
@@ -741,7 +748,7 @@ $('#pass-list').addEventListener('click', e => {
 // Peer to peer (WebRTC). PeerJS's free public server only introduces the players; the host relays scores.
 // The host (who made the party) relays everything. The leader (crown) runs the party: topic, speed, start,
 // lock, kick, pass the crown. The leader starts as the host and goes back to the host if the leader leaves.
-const PARTY0 = () => ({ peer: null, host: false, code: '', conns: [], hostConn: null, members: [], me: null, leader: null, pick: 'mix', diff: 'normal', locked: false, style: 'dig', hp: null });
+const PARTY0 = () => ({ peer: null, host: false, code: '', conns: [], hostConn: null, members: [], me: null, leader: null, pick: 'mix', count: PER_DAY, diff: 'normal', locked: false, style: 'dig', hp: null });
 const party = PARTY0();
 store.name ||= 'Groundhog';
 $('#party-name').value = store.name;
@@ -858,7 +865,7 @@ function partyMe(info) {
 function broadcast() {
   if (!party.members.some(m => m.id === party.leader)) party.leader = party.me; // the leader left: crown back to the host
   if (party.hp?.on) potatoFix(); // someone left mid-game
-  const msg = { t: 'party', code: party.code, members: party.members, leader: party.leader, pick: party.pick, diff: party.diff, locked: party.locked, style: party.style };
+  const msg = { t: 'party', code: party.code, members: party.members, leader: party.leader, pick: party.pick, count: party.count, diff: party.diff, locked: party.locked, style: party.style };
   party.conns.forEach(c => c.open && c.send(msg));
   renderParty();
 }
@@ -868,6 +875,7 @@ const okDiff = k => (DIFFS[k] ? k : 'normal');
 function runCmd(d) {
   if (d.c === 'set') {
     if (d.pick != null) party.pick = okPick(d.pick); if (d.diff != null) party.diff = okDiff(d.diff);
+    if (d.count != null) party.count = okCount(d.count);
     if (d.style != null) party.style = okStyle(d.style);
   }
   if (d.c === 'lock') party.locked = !!d.on;
@@ -887,7 +895,7 @@ function leaderDo(d) {
 // the host trusts nobody: every field from a guest is checked
 function hostGot(conn, d) {
   if (!d || typeof d !== 'object') return;
-  if (d.t === 'cmd') { if (conn.peer === party.leader && ['set', 'lock', 'lead', 'kick', 'start'].includes(d.c)) runCmd({ c: d.c, pick: d.pick, diff: d.diff, style: d.style, on: d.on, id: String(d.id || '') }); return; }
+  if (d.t === 'cmd') { if (conn.peer === party.leader && ['set', 'lock', 'lead', 'kick', 'start'].includes(d.c)) runCmd({ c: d.c, pick: d.pick, count: d.count, diff: d.diff, style: d.style, on: d.on, id: String(d.id || '') }); return; }
   if (d.t === 'hpa') return potatoAnswer(conn.peer, String(d.a || '').slice(0, 40));
   if (d.t === 'poke') return relayPoke(conn.peer, String(d.to || ''));
   if (d.t !== 'me') return;
@@ -905,7 +913,7 @@ function guestGot(d) {
   if (d.t === 'party' && Array.isArray(d.members)) {
     party.code = String(d.code).slice(0, 4);
     party.members = d.members.slice(0, 8).map(m => ({ id: String(m.id), name: cleanName(m.name), skin: okSkin(m.skin), total: +m.total || 0, n: +m.n || 0, done: !!m.done }));
-    Object.assign(party, { leader: String(d.leader), pick: okPick(d.pick), diff: okDiff(d.diff), locked: !!d.locked, style: okStyle(d.style) });
+    Object.assign(party, { leader: String(d.leader), pick: okPick(d.pick), count: okCount(d.count), diff: okDiff(d.diff), locked: !!d.locked, style: okStyle(d.style) });
     renderParty();
   }
   if (d.t === 'hp') gotPotato(d.hp);
@@ -997,7 +1005,7 @@ function leaveParty() {
 async function startParty() {
   if (!party.host || !(await wakeJudge())) return toast('The AI judge is offline, so nobody can dig right now.');
   if (party.style === 'potato') return startPotato();
-  const pick = party.pick, n = PER_DAY, time = DIFFS[party.diff].time;
+  const pick = party.pick, n = party.count, time = DIFFS[party.diff].time;
   const list = pick === 'mix' ? shuffled(PROMPTS.length, seed()).slice(0, n).map(i => PROMPTS[i])
     : shuffled(PACKS[pick].prompts.length, seed()).slice(0, n).map(i => PACKS[pick].prompts[i]);
   party.members.forEach(m => Object.assign(m, { total: 0, n: 0, done: false }));
@@ -1247,14 +1255,14 @@ function renderParty() {
     return `<li class="${m.id === party.leader ? 'lead' : ''}"><canvas data-c="${m.skin}"></canvas><span>${esc(m.name)}${tags ? `<small>${tags}</small>` : ''}</span>${ctl}</li>`;
   }).join('');
   document.querySelectorAll('#party-members canvas').forEach(c => paintCostume(c, c.dataset.c));
-  $('#party-pick').value = party.pick; $('#party-speed').value = party.diff;
-  $('#party-pick').disabled = $('#party-speed').disabled = !lead;
+  $('#party-pick').value = party.pick; $('#party-speed').value = party.diff; $('#party-count').value = party.count;
+  $('#party-pick').disabled = $('#party-speed').disabled = $('#party-count').disabled = !lead;
   $('#party-start').hidden = $('#party-lock').hidden = !lead;
   $('#party-lock').textContent = party.locked ? 'Unlock the party' : 'Lock the party (no new joins)';
   const d = DIFFS[party.diff];
   $('#party-style').value = party.style; $('#party-style').disabled = !lead;
   const potato = party.style === 'potato';
-  $('#party-start').textContent = potato ? 'Start Shadow Dodge' : `Start the party dig (${d.name}, ${d.time}s)`;
+  $('#party-start').textContent = potato ? 'Start Shadow Dodge' : `Start the party dig (${party.count} prompt${party.count > 1 ? 's' : ''}, ${d.name})`;
   $('#party-start').hidden = !lead || !!party.hp?.on;
   const playing = !!party.hp?.on; // mid-game: just the game, no lobby clutter
   $('#party-pick').parentElement.parentElement.hidden = potato || playing;
@@ -1268,6 +1276,8 @@ function renderParty() {
 $('#party-pick').innerHTML = `<option value="mix">Mixed bag</option>` + Object.entries(PACKS).map(([id, p]) => `<option value="${id}">${esc(p.name)}</option>`).join('');
 $('#party-speed').innerHTML = Object.entries(DIFFS).map(([id, d]) => `<option value="${id}">${d.name} (${d.time}s)</option>`).join('');
 $('#party-pick').addEventListener('change', () => leaderDo({ c: 'set', pick: $('#party-pick').value }));
+$('#party-count').innerHTML = COUNTS.map(n => `<option value="${n}">${n}</option>`).join('');
+$('#party-count').addEventListener('change', () => leaderDo({ c: 'set', count: $('#party-count').value }));
 $('#party-style').addEventListener('change', () => leaderDo({ c: 'set', style: $('#party-style').value }));
 $('#party-speed').addEventListener('change', () => leaderDo({ c: 'set', diff: $('#party-speed').value }));
 $('#party-lock').addEventListener('click', () => leaderDo({ c: 'lock', on: !party.locked }));
@@ -1285,7 +1295,8 @@ $('#party-leave').addEventListener('click', () => { leaveParty(); partyStatus('Y
 // ---------- tabs ----------
 const TABS = {
   home, packs: () => { renderPacks(); show('packs'); }, party: () => { renderParty(); show('party'); },
-  locker: () => { renderLocker(); show('locker'); }, shop: () => { renderShop(); show('shop'); }, pass: () => { renderPass(); show('pass'); },
+  locker: () => { renderLocker(); show('locker'); }, pass: () => { renderPass(); show('pass'); },
+  friends: () => { show('friends'); window.renderFriends?.(); },
 };
 const openTab = id => TABS[id]();
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) openTab(b.dataset.tab); });
@@ -1344,7 +1355,7 @@ if (ADMIN) {
     luck: () => { store.luckUntil = Date.now() + 60000; luckTick(); },
     unluck: () => { store.luckUntil = 0; luckTick(); },
   };
-  // countdown on the button; shop odds update live while it runs
+  // countdown on the button; box odds update live while it runs
   let luckT;
   function luckTick() {
     clearInterval(luckT);
@@ -1352,7 +1363,7 @@ if (ADMIN) {
       const left = Math.ceil(((store.luckUntil || 0) - Date.now()) / 1000);
       $('#luck-btn').textContent = left > 0 ? `Luck x${LUCK}: ${left}s left` : 'Boosted luck: 1 minute';
       $('#luck-btn').classList.toggle('on', left > 0);
-      if (!$('#shop').hidden) renderShop();
+      if (!$('#locker').hidden) renderShop();
       if (left <= 0) clearInterval(luckT);
     };
     tick(); luckT = setInterval(tick, 1000);

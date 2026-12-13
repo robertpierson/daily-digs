@@ -14,7 +14,7 @@ function renderAccount() {
   const on = !!acct.sb, user = acct.user;
   $('#acct-btn').hidden = !on;
   if (!on) return;
-  const name = user ? user.user_metadata?.username || user.email : '';
+  const name = user ? acct.name || user.user_metadata?.username || user.email : ''; // a picked username beats the email
   $('#acct-btn').textContent = user ? name : 'Save skins'; // no account needed to play; signing in only keeps skins on every device
   $('#acct-in').hidden = !user; $('#acct-out').hidden = !!user;
   $('#acct-name').textContent = name;
@@ -39,18 +39,19 @@ function mergeGuest(cloud, guest) {
   return cloud;
 }
 async function pull() {
-  const { data, error } = await acct.sb.from('profiles').select('save').eq('id', acct.user.id).single();
+  const { data, error } = await acct.sb.from('profiles').select('save, username').eq('id', acct.user.id).single();
   if (error) { acctMsg(`Couldn't load your save (${error.message}). Playing on this device for now.`); return; }
+  if (data.username) { acct.name = data.username; renderAccount(); }
   const merge = localStorage.getItem(MERGE_KEY); localStorage.removeItem(MERGE_KEY);
   const empty = !data.save || !Object.keys(data.save).length;
-  if (empty) { acct.ready = true; return push(); } // brand new account: this device's progress moves in
+  if (empty) { acct.ready = true; postDaily(); return push(); } // brand new account: this device's progress moves in
   const cloud = merge ? mergeGuest(data.save, store) : data.save, text = JSON.stringify(cloud);
   if (text !== localStorage.getItem(SKEY)) {
     localStorage.setItem(SKEY, text);
     if (merge) await acct.sb.from('profiles').update({ save: cloud, updated_at: new Date().toISOString() }).eq('id', acct.user.id);
     return location.reload(); // simplest way to show the account's save everywhere at once
   }
-  acct.ready = true;
+  acct.ready = true; postDaily();
 }
 async function push() {
   clearTimeout(acct.timer); acct.timer = 0;
@@ -70,7 +71,8 @@ async function startAccounts() {
     const was = acct.user?.id; acct.user = session?.user || null;
     renderAccount();
     if (acct.user && acct.user.id !== was) setTimeout(pull); // outside the callback, as supabase-js asks
-    if (!acct.user) acct.ready = false;
+    if (!acct.user) { acct.ready = false; acct.name = null; }
+    if (!$('#friends').hidden) renderFriends();
   });
   renderAccount();
 }
@@ -110,5 +112,67 @@ $('#acct-signout').addEventListener('click', async () => {
   await push(); await acct.sb.auth.signOut();
   // signing out leaves the account's save on this device as a guest copy, so nothing vanishes mid-game
   acctMsg('Signed out. You are playing as a guest.'); renderAccount();
+});
+// ---------- daily board and friends (accounts only; the board shows usernames and depths, never emails) ----------
+const frMsg = t => { $('#fr-msg').textContent = t; };
+let board = null; // today's, from the last fetch
+// today's finished daily goes on the board (the server keeps only the first one per day)
+async function postDaily() {
+  const d = store.days[TODAY];
+  if (!acct.user || !d || ADMIN) return;
+  await acct.sb.rpc('submit_daily', { d: DAY, score: d.total });
+  if (!$('#friends').hidden) renderFriends();
+}
+window.postDaily = postDaily;
+const rankLine = b => (b.total == null ? '' : `#${b.rank} of ${b.count} today`);
+// results screen: where today's dig ranks
+window.endRank = async () => {
+  if (!acct.user || ADMIN) return;
+  await postDaily();
+  const { data } = await acct.sb.rpc('daily_board', { d: DAY });
+  if (!data || data.total == null) return;
+  const beat = data.friends.filter(f => f.total != null && f.total < data.total).length, played = data.friends.filter(f => f.total != null).length;
+  $('#end-rank').innerHTML = `${rankLine(data)}${played ? `. You beat ${beat} of ${played} friend${played > 1 ? 's' : ''}` : ''}. <button type="button" class="linkbtn" data-tab-go="friends">See the board</button>`;
+  $('#end-rank').hidden = false;
+};
+document.addEventListener('click', e => { if (e.target.closest('[data-tab-go]')) openTab(e.target.closest('[data-tab-go]').dataset.tabGo); });
+async function renderFriends() {
+  const on = !!acct.user && !ADMIN;
+  $('#fr-guest').hidden = on;
+  if (!on) { $('#fr-pick').hidden = $('#fr-in').hidden = true; $('#fr-rank').textContent = ''; return; }
+  const { data, error } = await acct.sb.rpc('daily_board', { d: DAY });
+  if (error || !data) return frMsg(`Couldn't load the board (${error?.message || 'no answer'}).`);
+  board = data;
+  if (data.username && data.username !== acct.name) { acct.name = data.username; renderAccount(); }
+  $('#fr-pick').hidden = !!data.username; $('#fr-in').hidden = !data.username;
+  $('#fr-rank').textContent = rankLine(data);
+  if (!data.username) return;
+  const me = data.username, row = (n, t, i) => `<li class="${n === me ? 'me' : ''}"><span>${i + 1}. ${esc(n)}</span><b>${t == null ? '—' : `${t.toLocaleString()} m`}</b>`
+    + `<small>${n === me ? 'you' : `<button type="button" class="linkbtn" data-unfriend="${esc(n)}" aria-label="Remove ${esc(n)}">remove</button>`}</small></li>`;
+  const mine = [...data.friends, { name: me, total: data.total }].sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
+  $('#fr-board').innerHTML = mine.map((f, i) => row(f.name, f.total, i)).join('');
+  $('#fr-top').innerHTML = data.top.slice(0, 20).map((f, i) => `<li class="${f.name === me ? 'me' : ''}"><span>${i + 1}. ${esc(f.name)}</span><b>${f.total.toLocaleString()} m</b><small></small></li>`).join('')
+    || '<li><span>Nobody has dug today yet.</span></li>';
+  $('#fr-me').textContent = `You're ${me}. ` + (data.total == null ? "Finish today's dig to get on the board." : `Today you dug ${data.total.toLocaleString()} m.`)
+    + (data.friends.length ? '' : " Add a friend by their username below.");
+}
+window.renderFriends = renderFriends;
+$('#fr-name').addEventListener('submit', async e => {
+  e.preventDefault();
+  const { data, error } = await acct.sb.rpc('set_username', { name: $('#fr-name-in').value });
+  if (error || data) return frMsg(data || error.message);
+  frMsg(''); postDaily(); renderFriends();
+});
+$('#fr-add').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('#fr-add-in').value.trim(); if (!name) return;
+  const { data, error } = await acct.sb.rpc('add_friend', { name });
+  if (error || data) return frMsg(data || error.message);
+  $('#fr-add-in').value = ''; frMsg(`Added ${name.toLowerCase()}.`); renderFriends();
+});
+$('#fr-board').addEventListener('click', async e => {
+  const b = e.target.closest('[data-unfriend]'); if (!b) return;
+  await acct.sb.rpc('remove_friend', { name: b.dataset.unfriend });
+  frMsg(`Removed ${b.dataset.unfriend}.`); renderFriends();
 });
 startAccounts();

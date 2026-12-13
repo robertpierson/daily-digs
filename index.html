@@ -55,8 +55,8 @@
       <button type="button" data-tab="packs">Presets</button>
       <button type="button" data-tab="party">Party<i id="party-dot" hidden></i></button>
       <button type="button" data-tab="locker">Locker</button>
-      <button type="button" data-tab="shop">Shop</button>
       <button type="button" data-tab="pass">Pass</button>
+      <button type="button" data-tab="friends">Friends</button>
     </nav>
 
     <section id="home" class="card">
@@ -78,15 +78,12 @@
       <div class="stats" id="stats"></div>
     </section>
 
-    <section id="shop" class="card" hidden>
-      <div class="row"><h2>Box shop</h2><p class="coins"><b id="coins">0</b> coins</p></div>
-      <p class="hints">Earn coins on every dig: the rarer your answers, the more you get. Boxes hold costumes for your groundhog. Nobody needs to know it's a groundhog.</p>
+    <section id="locker" class="card" hidden>
+      <div class="row"><h2>Locker</h2><p class="coins"><b id="coins">0</b> coins</p></div>
+      <p class="hints">Rarer answers earn more coins. Open boxes for costumes. Nobody needs to know it's a groundhog.</p>
       <p class="hints warn"><b>Flashing lights:</b> rare box openings flash, shake and fill the screen with color. If flashing lights bother you, turn on <button type="button" class="linkbtn" data-calm>Calm mode: off</button></p>
       <div class="boxes" id="boxes"></div>
-    </section>
-
-    <section id="locker" class="card" hidden>
-      <div class="row"><h2>Locker</h2><p class="coins" id="locker-count"></p></div>
+      <div class="row"><p class="diff-label">Your costumes</p><p class="coins" id="locker-count"></p></div>
       <button class="btn ghost" id="sell-spares" type="button" hidden>Sell spares</button>
       <p class="hints">Tap a costume to wear it.</p>
       <p class="hints" id="acct-note" hidden></p>
@@ -114,7 +111,9 @@
 
     <section id="packs" class="card" hidden>
       <h2>Presets</h2>
-      <p class="hints">Pick a topic, get 7 prompts. No repeats until you've played all 30 in a topic. Half coins.</p>
+      <p class="hints">Pick a topic. No repeats until you've played every prompt in it. Half coins.</p>
+      <p class="diff-label">Prompts per round</p>
+      <div class="diff" id="count" role="group" aria-label="Prompts per round"></div>
       <p class="ai-note" hidden></p>
       <div class="packs" id="pack-grid"></div>
     </section>
@@ -131,13 +130,34 @@
       <div id="party-in" hidden>
         <ul class="members" id="party-members"></ul>
         <label class="field">Game <select id="party-style"><option value="dig">Party dig: one round, deepest wins</option><option value="potato">Shadow Dodge: name one and duck before the sun comes out</option></select></label>
-        <div class="duo"><label class="field">Prompts <select id="party-pick"></select></label><label class="field">Speed <select id="party-speed"></select></label></div>
+        <div class="duo"><label class="field">Prompts <select id="party-pick"></select></label><label class="field">How many <select id="party-count"></select></label><label class="field">Speed <select id="party-speed"></select></label></div>
         <button class="btn primary" id="party-start" type="button">Start the party dig</button>
         <p class="hints" id="party-wait">Waiting for the leader to start...</p>
         <button class="btn ghost" id="party-lock" type="button">Lock the party</button>
         <button class="btn ghost" id="party-leave" type="button">Leave party</button>
       </div>
       <p class="hints" id="party-status"></p>
+    </section>
+
+    <section id="friends" class="card" hidden>
+      <div class="row"><h2>Friends</h2><p class="coins" id="fr-rank"></p></div>
+      <div id="fr-guest">
+        <p class="hints">See how deep your friends dug today, and where you rank against everyone. Needs an account so friends can find you.</p>
+        <button class="btn primary" type="button" data-acct>Sign in or make an account</button>
+      </div>
+      <div id="fr-pick" hidden>
+        <p class="hints">Pick a username. It's how friends find you, and the only thing the board shows.</p>
+        <form id="fr-name"><input id="fr-name-in" maxlength="16" placeholder="username" autocapitalize="none" spellcheck="false" aria-label="Username"><button class="btn primary" type="submit">Save</button></form>
+      </div>
+      <div id="fr-in" hidden>
+        <p class="hints" id="fr-me"></p>
+        <p class="diff-label">Today's dig: you and your friends</p>
+        <ol class="board big" id="fr-board"></ol>
+        <form id="fr-add"><input id="fr-add-in" maxlength="16" placeholder="Friend's username" autocapitalize="none" spellcheck="false" aria-label="Friend's username"><button class="btn ghost" type="submit">Add</button></form>
+        <p class="diff-label">Today's deepest</p>
+        <ol class="board" id="fr-top"></ol>
+      </div>
+      <p class="hints" id="fr-msg" role="status" aria-live="polite"></p>
     </section>
 
     <section id="pass" class="card" hidden>
@@ -183,6 +203,7 @@
       <ul class="recap" id="recap"></ul>
       <ol class="board big" id="party-results" hidden></ol>
       <p id="earned" class="finds"></p>
+      <p id="end-rank" class="hints" hidden></p>
       <button class="btn primary" id="share" type="button">Share result</button>
       <button class="btn ghost" id="burrow-up" type="button">Burrow back to the top</button>
       <button class="btn ghost" id="again" type="button">Endless burrow</button>

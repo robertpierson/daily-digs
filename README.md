@@ -16,7 +16,7 @@ A free, open-source, ad-free daily word game. Your groundhog saw its shadow, so 
 - **Party**: make a party, share the 4-letter code, and up to 8 friends dig the same 7 prompts at the same time with a live scoreboard. Your squad waits beside you on the snow in their costumes. The party leader (crown) picks the topic and speed, starts the dig, can lock the party, kick players and pass the crown.
 - **Shadow Dodge** (a party game, full screen): every groundhog sits in its own burrow. Whoever is up names an answer to duck back down, and the next groundhog pops up. The clouds part on a hidden clock (10 to 30 seconds, still running between turns; ducking with under 8 seconds left tops it back up to 8). When the sun breaks through, whoever is up sees their shadow and loses a life (2 each), and a new prompt starts. No repeats within a prompt. Last groundhog standing wins.
 - **Pokes**: in a party, tap a friend's groundhog to poke them. They feel it, and everyone sees it.
-- **Coins, boxes and a locker**: every answer earns coins (rarer answers earn more), plus a depth bonus of 1 coin per 150 m, so deeper digs always pay more. Endless, presets and parties pay half of the daily rate. Spend them in the Shop:
+- **Coins, boxes and a locker**: every answer earns coins (rarer answers earn more), plus a depth bonus of 1 coin per 150 m, so deeper digs always pay more. Endless, presets and parties pay half of the daily rate. Spend them on boxes at the top of the Locker:
   - **Backyard Box**: mouse, house cat, bunny, raccoon, beaver, and the mythic moon bunny
   - **Snowy Box**: penguin, husky, polar bear, arctic fox, snowy husky, snow leopard, and the mythic yeti
   - **Wild Box**: red fox, red panda, baby dragon, unicorn, the legendary golden groundhog, and the mythic galaxy unicorn
@@ -24,6 +24,8 @@ A free, open-source, ad-free daily word game. Your groundhog saw its shadow, so 
   Rarities: common, uncommon, rare, epic, legendary, and mythic (0.5% per box).
 
   Every box opening is a show: the chest rattles harder the rarer the prize, light leaks out, the lid blows off. Epic and up take over the whole screen. Mythics black out the screen, set off rainbow fireworks everywhere, then everything rushes into the chest and it bursts. Spares stack up in your Locker; sell them for part of a box's price (common 4 coins up to mythic 150).
+- **Friends**: sign in, pick a username, add friends by theirs. See how deep each of them dug in today's daily, where you rank against everyone, and the day's deepest digs. The board shows usernames and depths only, never emails (`supabase/migrations/20261212000000_daily_board_friends.sql`).
+- **Prompts per round**: presets and party digs can be 1, 3, 5 or 7 prompts. The daily is always 7, so everyone (and the friends board) plays the same dig.
 - **Burrow Pass**: play the daily dig days in a row. Your best streak unlocks coins (30, 60, 100, 200 and 300: enough for five Wild Boxes by day 14) and pass-only costumes: hamster (day 2), frog (day 5), koala (day 10) and the royal groundhog (day 30).
 - The groundhog wears the costume while it digs.
 - Tap the groundhog: every costume has its own move and pops its own emote (the cat wiggles for a fish, the husky shakes for a bone).
@@ -46,7 +48,7 @@ Parties talk through this site: each player's game posts and picks up party mess
 
 ## Flashing lights
 
-Rare box openings flash, shake and fill the screen with color, and the shop says so up front. Everything that flickers stays under three flashes a second (the WCAG 2.3.1 limit for seizure safety): the screen pulse is under 2 Hz, fireworks burst at most three times a second, and each opening has one soft flash. **Calm mode** (in the shop and the page footer) turns off flashing, shaking and screen effects; it's on automatically if your device asks for reduced motion.
+Rare box openings flash, shake and fill the screen with color, and the Locker says so up front. Everything that flickers stays under three flashes a second (the WCAG 2.3.1 limit for seizure safety): the screen pulse is under 2 Hz, fireworks burst at most three times a second, and each opening has one soft flash. **Calm mode** (in the Locker and the page footer) turns off flashing, shaking and screen effects; it's on automatically if your device asks for reduced motion.
 
 ## Run locally
 
