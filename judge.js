@@ -22,7 +22,8 @@ Always say "no" to made-up words ("not a real word"), to the category itself ("f
   },
   maxTokens: 60,
 };
-// Open prompts ("Name something that bounces") reward creative answers, so a "no" there gets one more look.
+// Open prompts ("Name something that bounces", "a sea creature with tentacles") reward creative answers, so a "no" there
+// gets one more look. Plain categories don't: there the second look waves through near misses (steel, Pluto).
 const SECOND = {
   system: `A player of a word game gave an answer that sounds wrong at first. Look again for a true, well-known way it fits: another meaning of the word, a common saying, a special kind of it, or something it does, carries or comes with. Examples: light bounces off mirrors, cheddar is called sharp, a nurse has patients, some bikes fold up, a tire has a tread. It must be true in real life, not imagination, poetry or a stretch.
 Reply with JSON only: {"way": "...", "fits": "yes/no"}
@@ -78,7 +79,7 @@ function topList(q) {
 const sameAnswer = (item, words) => { const bare = w => norm(w).replace(/ /g, '').replace(/e?s$/, ''); return words.some(w => w && (bare(item) === bare(w) || bare(item.split(' ').pop()) === bare(w))); };
 
 // bump JUDGE_KEY whenever judging changes, so old verdicts are dropped
-const JUDGE_KEY = 'daily-digs:judge12';
+const JUDGE_KEY = 'daily-digs:judge13';
 try { Object.keys(localStorage).filter(k => /^daily-digs:(judge|smart)/.test(k) && k !== JUDGE_KEY).forEach(k => localStorage.removeItem(k)); } catch {}
 const judgeCache = (() => { try { return JSON.parse(localStorage.getItem(JUDGE_KEY)) || {}; } catch { return {}; } })();
 const saveJudgeCache = () => { try { localStorage.setItem(JUDGE_KEY, JSON.stringify(judgeCache)); } catch {} };
@@ -152,7 +153,7 @@ async function judge(q, typed) {
   const r = await ask;
   const said = String(r.reason || '').replace(/[.\s]+$/, '');
   let valid = r.fits === 'yes', why = said;
-  if (!valid && /^name something\b/i.test(q) && !/not a real|made.?up|gibberish/i.test(said)) {
+  if (!valid && /^name something\b|\b(with|that|you|which|who)\b/i.test(q) && !/not a real|made.?up|gibberish/i.test(said)) {
     const z = await homeAI.ask(SECOND, `Prompt: "${q}"\nAnswer: ${typed}`);
     if (z.fits === 'yes') { valid = true; why = String(z.way || '').replace(/[.\s]+$/, ''); }
   }

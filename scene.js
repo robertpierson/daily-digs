@@ -349,7 +349,7 @@ function drawTunnel(top, m, off = 0) {
   if (!world.started) return;
   const from = Math.max(0, (top - SURFACE - START - 20) / PX); // start above the screen top: the tunnel never shows a rounded upper end
   ctx.save(); // the burrow is under the ground: the snow and frozen crust stay on top of it
-  ctx.beginPath(); ctx.rect(0, SURFACE, AW, 1e6); ctx.clip(); // one straight shaft, full width up to the snow
+  ctx.beginPath(); ctx.rect(0, SURFACE + 3, AW, 1e6); ctx.clip(); // one straight shaft up to the snow; the mouth below cuts the snow
   for (const [brush, col] of [[RIM, '#000000aa'], [HOLE, '#1c110a']]) {
     ctx.fillStyle = col;
     if (!from) for (let y = SURFACE + 2; y < hy(0); y += 3) for (const [dy, w] of brush) ctx.fillRect(pathX(0) + off - w, y + dy, w * 2 + 1, 1); // the way in
@@ -359,10 +359,14 @@ function drawTunnel(top, m, off = 0) {
     }
   }
   ctx.restore();
-  if (top < SURFACE + 20) { // the burrow's mouth: as wide as the shaft, the snow sagging toward it
-    const x = pathX(0) + off;
-    rect('#d6e3ee', x - 17, SURFACE - 2, 35, 2);
-    rect('#1c110a', x - 13, SURFACE - 1, 27, 1);
+  if (top < SURFACE + 20) { // the burrow's mouth: the snow dips down into the hole like a funnel, wider at the top
+    const x = pathX(0) + off, w = world.friends?.length ? 3 : 10; // friends' burrows sit 30 px apart: tighter funnels
+    for (let dx = -12 - w; dx <= 12 + w; dx++) {
+      const a = Math.abs(dx), t = Math.max(0, Math.min(1, (a - 12) / w));
+      const y = Math.round(SURFACE + 3 - 8 * t * t); // the snow's surface: down at the dirt in the hole, back up 10 px out
+      rect('#e3ecf4', x + dx, SURFACE - 6, 1, y - (SURFACE - 6)); // the far drifts show through the dip
+      if (a > 12) rect('#b7c9d8', x + dx, y, 1, 1); // the snow's shaded edge
+    }
   }
 }
 
@@ -518,7 +522,7 @@ function frame(now) {
     drawTunnel(top, f.shown, f.off);
   }
   drawTunnel(top, climbing ? Math.max(m, world.hole || 0) : m); // the hole stays while you climb out
-  if (world.started && top < SURFACE + 20 && !world.friends?.length) dirtPile(pathX(0) + 17); // a party's holes sit too close for heaps
+  if (world.started && top < SURFACE + 20 && !world.friends?.length) dirtPile(pathX(0) + 23); // a party's holes sit too close for heaps
 
   // core glow
   const coreY = wy(7000);
