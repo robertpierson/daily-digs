@@ -44,14 +44,14 @@ async function pull() {
   if (data.username) { acct.name = data.username; renderAccount(); }
   const merge = localStorage.getItem(MERGE_KEY); localStorage.removeItem(MERGE_KEY);
   const empty = !data.save || !Object.keys(data.save).length;
-  if (empty) { acct.ready = true; postDaily(); return push(); } // brand new account: this device's progress moves in
+  if (empty) { acct.ready = true; postDaily(); claimMail(); return push(); } // brand new account: this device's progress moves in
   const cloud = merge ? mergeGuest(data.save, store) : data.save, text = JSON.stringify(cloud);
   if (text !== localStorage.getItem(SKEY)) {
     localStorage.setItem(SKEY, text);
     if (merge) await acct.sb.from('profiles').update({ save: cloud, updated_at: new Date().toISOString() }).eq('id', acct.user.id);
     return location.reload(); // simplest way to show the account's save everywhere at once
   }
-  acct.ready = true; postDaily();
+  acct.ready = true; postDaily(); claimMail();
 }
 async function push() {
   clearTimeout(acct.timer); acct.timer = 0;
@@ -61,7 +61,7 @@ async function push() {
 }
 // game.js calls this after every local save; batch them
 window.onSave = () => { if (acct.user && acct.ready && !acct.timer) acct.timer = setTimeout(push, 1500); };
-addEventListener('visibilitychange', () => { if (document.hidden && acct.timer) push(); });
+addEventListener('visibilitychange', () => { if (document.hidden && acct.timer) push(); if (!document.hidden && acct.ready) claimMail(); });
 
 async function startAccounts() {
   if (!BACKEND || ADMIN || !window.supabase) return renderAccount(); // the admin sandbox never touches accounts
@@ -175,4 +175,21 @@ $('#fr-board').addEventListener('click', async e => {
   await acct.sb.rpc('remove_friend', { name: b.dataset.unfriend });
   frMsg(`Removed ${b.dataset.unfriend}.`); renderFriends();
 });
+// gifts from the admin app: picked up once, then saved like any other coins or skins
+async function claimMail() {
+  if (!acct.user || !acct.ready) return;
+  const { data } = await acct.sb.rpc('claim_mail');
+  if (!data?.length) return;
+  const got = [];
+  for (const m of data) {
+    if (m.coins > 0) { store.coins = (store.coins || 0) + m.coins; got.push(`${m.coins} coins`); }
+    if (m.skin && COSTUMES[m.skin]) { store.locker[m.skin] = (store.locker[m.skin] || 0) + 1; got.push(costumeName(m.skin)); }
+    if (m.note) got.push(`"${m.note}"`);
+  }
+  save(); push();
+  if (!$('#locker').hidden) renderLocker();
+  toast(`Gift: ${got.join(', ')}`);
+}
+// "Wrong call?" reports go to the admin app; guests can send them too
+window.reportCall = (prompt, answer, accepted, why) => acct.sb?.rpc('report_call', { prompt, answer, accepted, why: why || null }).then(() => {}, () => {});
 startAccounts();

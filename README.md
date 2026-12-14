@@ -29,7 +29,8 @@ A free, open-source, ad-free daily word game. Your groundhog saw its shadow, so 
 - **Burrow Pass**: play the daily dig days in a row. Your best streak unlocks coins (30, 60, 100, 200 and 300: enough for five Wild Boxes by day 14) and pass-only costumes: hamster (day 2), frog (day 5), koala (day 10) and the royal groundhog (day 30).
 - The groundhog wears the costume while it digs.
 - Tap the groundhog: every costume has its own move and pops its own emote (the cat wiggles for a fish, the husky shakes for a bone).
-- Everyone gets the same daily prompts. Streaks are saved in your browser. No accounts, ads or tracking.
+- Everyone gets the same daily prompts. Streaks are saved in your browser. Accounts are optional. No ads or tracking.
+- **Wrong call?** Tap it next to a rejection or a result when the judge gets one wrong. It sends only the prompt, the answer and the judge's call, with no name or account, so the judge can be tuned from real mistakes.
 
 ## The AI judge
 
@@ -97,3 +98,18 @@ Username and email sign-in are live on the free Supabase project `daily-digs`. `
 rewrite in `vercel.json`, so filters only see this site. Google sign-in is on too. How it was set up: make an OAuth client in Google Cloud, turn on the Google provider in
 Supabase Auth with it, set the Site URL to https://daily-digs.vercel.app, then set `google: true`.
 
+
+## Admin app (owner only)
+
+`tools/admin/` is a desktop app for the owner's PC: give coins or skins by username or email, look up players
+(coins, skins, digs, streak, today's depth), rename, ban (off every board) or reset them, see the AI judge's speed and
+restart it, and read "Wrong call?" reports. The desktop icon runs `start-admin.vbs`, which starts `server.js` and opens
+it in its own Edge window.
+
+How it stays locked:
+- It only listens on 127.0.0.1, so nothing on the internet can reach it, and it refuses requests that aren't addressed to 127.0.0.1.
+- Each launch makes a new random token. Only the window it opens gets it, and the server quits a minute after the window closes.
+- The real secret is `%USERPROFILE%\dd-ai\key.txt` (the same one the AI bridge uses). It never leaves the server process or
+  goes on GitHub. The database's `admin_*` functions do nothing without it (`supabase/migrations/20261214000000_admin_tools.sql`),
+  so there's no master database key anywhere.
+- Gifts wait in a `mail` table until the player's game picks them up, so a gift can't be lost to an old save overwriting it.

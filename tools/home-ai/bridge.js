@@ -3,7 +3,7 @@
 // Only judge-shaped calls get through: short text in, at most 240 tokens of JSON out, rate limited.
 // Needs: Ollama with the model pulled, cloudflared, and a key in %USERPROFILE%\dd-ai\key.txt whose sha256 is in ai_host.key_hash.
 // Run: node bridge.js   (start-hidden.vbs runs it at login with no window)
-const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
 
 const MODEL = process.env.DD_MODEL || 'qwen3.5:9b';
 const PORT = 8787, OLLAMA = 'http://127.0.0.1:11434';
@@ -11,6 +11,11 @@ const SB = 'https://muxtzcunesktyaanhvcg.supabase.co', SB_KEY = 'sb_publishable_
 const KEY = fs.readFileSync(path.join(process.env.USERPROFILE || process.env.HOME, 'dd-ai', 'key.txt'), 'utf8').trim();
 const CLOUDFLARED = process.env.CLOUDFLARED || 'C:\\Program Files (x86)\\cloudflared\\cloudflared.exe';
 const log = (...a) => console.log(new Date().toISOString(), ...a);
+// tunnel traffic also arrives from 127.0.0.1, so the admin endpoints check the key, not the address
+const sha = t => crypto.createHash('sha256').update(String(t)).digest();
+const isOwner = req => crypto.timingSafeEqual(sha(req.headers['x-dd-key'] || ''), sha(KEY));
+// for the admin app: how the AI is doing
+const stats = { since: Date.now(), asks: 0, cached: 0, fails: 0, ms: [] };
 
 // ponytail: one global limit for everyone, per-IP limits if strangers ever hog it
 let windowStart = Date.now(), used = 0, busy = 0;
@@ -23,8 +28,9 @@ const allow = () => {
 const memo = new Map(); // ponytail: in memory, oldest out first; a file if restarts ever make it slow
 async function judge(b) {
   const key = b && !b.temp && JSON.stringify([b.system, b.text, b.schema, b.max]);
-  if (key && memo.has(key)) return [200, await memo.get(key)];
-  const p = think(b);
+  stats.asks++;
+  if (key && memo.has(key)) { stats.cached++; return [200, await memo.get(key)]; }
+  const t0 = Date.now(), p = think(b).then(r => { stats.ms.push(Date.now() - t0); if (stats.ms.length > 100) stats.ms.shift(); if (r[0] !== 200) stats.fails++; return r; });
   if (!key) return p;
   const out = p.then(([code, o]) => { if (code !== 200) throw Object.assign(new Error(o.error), { code }); return o; });
   memo.set(key, out); out.catch(() => memo.delete(key)); // two people asking at once share one call; failures aren't kept
@@ -59,6 +65,17 @@ function startOllama() {
 
 http.createServer((req, res) => {
   const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+  if (req.url === '/admin/stats' && isOwner(req)) {
+    const ms = [...stats.ms].sort((a, b) => a - b);
+    return fetch(OLLAMA + '/api/ps', { signal: AbortSignal.timeout(3000) }).then(r => r.json(), () => null).then(ps => send(200, {
+      model: MODEL, ollama: !!ps, loaded: !!ps?.models?.some(m => m.name.startsWith(MODEL)), tunnel: cur?.url || null,
+      up: Math.round((Date.now() - stats.since) / 1000), asks: stats.asks, cached: stats.cached, fails: stats.fails,
+      median: ms[ms.length >> 1] ?? null, slow: ms[Math.floor(ms.length * 0.9)] ?? null, busy, memo: memo.size }));
+  }
+  if (req.url === '/admin/restart' && req.method === 'POST' && isOwner(req)) { // start-hidden.vbs starts it again in 10 s
+    send(200, { ok: true }); log('restart from admin app');
+    return setTimeout(() => { cur?.cf.kill(); bye(); }, 200);
+  }
   if (req.url !== '/judge') return send(404, { error: 'not found' });
   if (req.method === 'HEAD') return send(200, {}); // the tunnel health check: no model warm-up
   if (req.method === 'GET') { // someone opened the game: start loading the model now so their first answer is quick

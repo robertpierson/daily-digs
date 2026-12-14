@@ -146,6 +146,14 @@ function tick() {
 }
 
 function feedback(msg) { $('#feedback').textContent = msg; }
+// "Wrong call?": sends the judge's call to the owner's admin app (account.js does the sending)
+function wrongBtn(el, q, a, ok, why) {
+  if (!window.reportCall || !a) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'linkbtn wrong'; b.textContent = 'Wrong call?';
+  b.onclick = () => { window.reportCall(q, a, ok, why); b.replaceWith(' Thanks, reported.'); $('#answer').focus(); };
+  el.append(' ', b);
+}
 
 // dirt clods fly off the answer box as you type
 const DIRT = ['#8d5a37', '#6a4123', '#b16d45', '#5e4330', '#c78a5e'];
@@ -185,6 +193,7 @@ $('#answer-form').addEventListener('submit', async e => {
   if (!r.valid) {
     if (used >= TIME) return finish(null); // the clock ran out while it was judged
     feedback(r.why ? `Nope: ${r.why}. Try another!` : "The groundhog doesn't buy that one. Try another!");
+    wrongBtn($('#feedback'), q, typed, false, r.why);
     input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake');
     input.select();
     return;
@@ -263,6 +272,7 @@ function showEnd(total, res, kind) {
   const shown = kind !== 'endless' ? res : [...res].sort((a, b) => b.m - a.m).slice(0, 7); // endless: deepest 7
   $('#recap').innerHTML = shown.map(r =>
     `<li><span>${esc(r.q)}</span><b>${r.a ? esc(r.a) : '—'}</b><em class="t${tier(r.m).level}">${r.m} m</em></li>`).join('');
+  $('#recap').querySelectorAll('li').forEach((li, i) => wrongBtn(li.querySelector('span'), shown[i].q, shown[i].a, true, null));
   $('#share').hidden = !daily;
   $('#end-rank').hidden = true; if (daily) window.endRank?.();
   $('#share').onclick = () => share(total, res);

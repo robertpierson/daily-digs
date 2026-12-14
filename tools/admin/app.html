@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Daily Digs Admin</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink: #fff4e0; --muted: #d9bf9a; --wood: #3a2414; --hi: #5c3b22; --lo: #1c110a; --gold: #f2b84b; --bad: #ff8a6b; --ok: #8fd17a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #24150c; color: var(--ink); font: 600 15px system-ui, 'Segoe UI', sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; background: var(--lo); border-bottom: 3px solid var(--hi); }
+  h1 { margin: 0; font-size: 20px; }
+  h1 span { color: var(--gold); }
+  h2 { margin: 0 0 10px; font-size: 16px; color: var(--gold); text-transform: uppercase; letter-spacing: 1px; }
+  main { display: grid; grid-template-columns: 1fr 360px; gap: 16px; padding: 16px 22px; }
+  .card { background: var(--wood); border: 3px solid var(--hi); padding: 14px 16px; margin-bottom: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; padding: 16px 22px 0; }
+  .tiles div { background: var(--wood); border: 3px solid var(--hi); padding: 10px 12px; }
+  .tiles b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .tiles small { color: var(--muted); }
+  input, select, button { font: inherit; color: var(--ink); background: var(--lo); border: 2px solid var(--hi); padding: 8px 10px; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--gold); }
+  button { cursor: pointer; background: var(--hi); }
+  button.go { background: var(--gold); color: #2a1a0c; border-color: var(--gold); font-weight: 800; }
+  button.danger { background: #8a2f22; border-color: #8a2f22; }
+  button:disabled { opacity: .5; cursor: default; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  form input[type=number] { width: 110px; }
+  .grow { flex: 1; min-width: 140px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; color: var(--muted); font-weight: 700; padding: 6px; border-bottom: 2px solid var(--hi); }
+  td { padding: 6px; border-bottom: 1px solid rgba(0,0,0,.3); vertical-align: middle; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.sel td { background: rgba(242,184,75,.12); }
+  tr.banned td:first-child::after { content: ' (banned)'; color: var(--bad); }
+  td .acts { display: flex; gap: 4px; justify-content: flex-end; }
+  td .acts button { padding: 3px 8px; font-size: 12px; }
+  .muted { color: var(--muted); font-weight: 500; }
+  .msg { min-height: 20px; margin: 8px 0 0; }
+  .msg.bad { color: var(--bad); } .msg.good { color: var(--ok); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--bad); margin-right: 6px; }
+  .dot.on { background: var(--ok); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 12px; }
+  dt { color: var(--muted); } dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .report { border-bottom: 1px solid rgba(0,0,0,.3); padding: 8px 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; }
+  .report b { color: var(--gold); }
+  .report .why { grid-column: 1; color: var(--muted); font-size: 13px; }
+  .report button { grid-row: 1 / span 2; grid-column: 2; align-self: center; }
+  #locked { padding: 60px; text-align: center; font-size: 18px; }
+</style>
+</head>
+<body>
+<header><h1>Daily Digs <span>Admin</span></h1><span class="muted" id="day"></span></header>
+<div id="locked" hidden>This window has expired. Close it and open Daily Digs Admin from the desktop again.</div>
+<div id="app">
+  <div class="tiles">
+    <div><b id="t-accounts">–</b><small>accounts</small></div>
+    <div><b id="t-named">–</b><small>with usernames</small></div>
+    <div><b id="t-today">–</b><small>on today's board</small></div>
+    <div><b id="t-mail">–</b><small>gifts not picked up</small></div>
+    <div><b id="t-reports">–</b><small>wrong-call reports</small></div>
+    <div><b id="t-ai">–</b><small>AI judge</small></div>
+  </div>
+  <main>
+    <div>
+      <section class="card">
+        <h2>Give stuff</h2>
+        <form id="give">
+          <input id="g-user" class="grow" placeholder="Username or email" autocomplete="off" required>
+          <input id="g-coins" type="number" min="0" max="100000" step="1" placeholder="Coins">
+          <select id="g-skin"><option value="">No skin</option></select>
+          <input id="g-note" class="grow" maxlength="120" placeholder="Note they'll see (optional)">
+          <button class="go" type="submit">Send gift</button>
+        </form>
+        <p class="msg" id="g-msg"></p>
+        <p class="muted">Players get it the next time they open the game (or switch back to its tab). Accounts only: guests have no inbox.</p>
+      </section>
+      <section class="card">
+        <h2>Players</h2>
+        <form id="find"><input id="f-q" class="grow" placeholder="Search username or email (empty = everyone)" autocomplete="off"><button type="submit">Search</button></form>
+        <p class="msg" id="p-msg"></p>
+        <table>
+          <thead><tr><th>Player</th><th>Coins</th><th>Skins</th><th>Digs</th><th>Best streak</th><th>Today</th><th>Last seen</th><th></th></tr></thead>
+          <tbody id="players"></tbody>
+        </table>
+      </section>
+    </div>
+    <div>
+      <section class="card">
+        <h2>AI judge</h2>
+        <p id="ai-line"><span class="dot" id="ai-dot"></span><span id="ai-text">Checking…</span></p>
+        <dl id="ai-stats"></dl>
+        <button id="ai-restart" type="button">Restart the AI bridge</button>
+        <p class="msg" id="ai-msg"></p>
+      </section>
+      <section class="card">
+        <h2>Wrong-call reports</h2>
+        <p class="muted">Players tap "Wrong call?" when the judge gets one wrong. Mark them done once you've seen them.</p>
+        <div id="reports"></div>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="costumes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
